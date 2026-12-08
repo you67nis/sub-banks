@@ -161,7 +161,12 @@ input:disabled,select:disabled{background:#fafaf9;color:#57534e;cursor:not-allow
 .combo{position:relative;display:block}
 .filters .combo{flex:1;min-width:140px}
 .filters label{flex:1;min-width:160px}
-.combo-input{margin:0;cursor:text}
+.combo-input{margin:0;cursor:pointer}
+.dtw{display:flex;gap:6px;align-items:center;max-width:100%}
+.dtw .dtt{flex:1;min-width:120px;width:auto!important;direction:ltr;text-align:right}
+.dtw .dtt.bad{border-color:#dc2626;background:#fef2f2}
+.dtw .dtb{position:relative;flex:none;width:44px;height:40px;margin-top:4px;border:1px solid var(--border);border-radius:8px;background:var(--surface);text-align:center;line-height:38px;font-size:18px;overflow:hidden;cursor:pointer}
+.dtw .dtb input{position:absolute;inset:0;width:100%!important;height:100%;min-width:0!important;max-width:none;margin:0;opacity:0;padding:0;cursor:pointer;border:0}
 .combo-input:disabled{background:#fafaf9;color:#57534e}
 .combo-panel{position:absolute;top:calc(100% + 4px);right:0;left:0;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:240px;overflow-y:auto;z-index:30;display:none;padding:4px}
 .combo.open .combo-panel{display:block}
@@ -1006,7 +1011,7 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
 // Sub blood banks (المصارف الفرعية): local-first registers, synced to Firestore.
 // Records: [id, mod, cr, by, bank, ...fields]. See REGS below.
 const APP_VERSION = '1.0';
-const BUILD_ID = '2026-12-08.1830';
+const BUILD_ID = '2026-12-08.1900';
 const PFX = 'subBanks.';
 window.ACCESS_REQUEST_URL = '';
 const $ = s => document.querySelector(s);
@@ -1375,8 +1380,10 @@ function filterCombo(box) {
 function syncComboText(box) {
   const hidden = comboHidden(box); const inp = comboInput(box); if (!hidden || !inp) return;
   const v = hidden.value;
-  if (document.activeElement === inp) return;
-  if (box.dataset.all !== undefined && String(v) === String(box.dataset.all)) { inp.value = box.dataset.allLabel || ''; return; }
+  if (document.activeElement === inp && !inp.readOnly) return;
+  const lbl = box.dataset.allLabel || '';
+  if (/^اختر/.test(lbl.trim())) { if (!inp.placeholder) inp.placeholder = lbl; }
+  if (box.dataset.all !== undefined && String(v) === String(box.dataset.all)) { inp.value = /^اختر/.test(lbl.trim()) ? '' : lbl; return; }
   inp.value = v;
 }
 function selectComboValue(box, value, label) {
@@ -1398,7 +1405,7 @@ function selectComboValue(box, value, label) {
 function focusNextFrom(el) {
   if (!el) return;
   const form = el.closest ? el.closest('form[id^="f-"]') : null; if (!form) return;
-  const cand = [...form.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([disabled]), textarea, select')].filter(x => {
+  const cand = [...form.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([disabled]):not([data-dtn]), textarea, select')].filter(x => {
     const lab = x.closest('label'); if (lab && lab.style.display === 'none') return false; return x.offsetParent !== null || x === el; });
   const i = cand.indexOf(el); if (i < 0) return;
   const nx = cand[i + 1];
@@ -1450,7 +1457,8 @@ function renderFilterPanel(hiddenId, values, allValue, allLabel, listKey, labels
   const box = comboBox(hidden); if (!box) return;
   const panel = comboPanel(box); if (!panel) return;
   const cur = hidden.value;
-  const all = [{ v: allValue, label: allLabel }].concat(values.map(v => ({ v, label: (labels && labels[v]) || v })));
+  const noPh = !allLabel || /^اختر/.test(String(allLabel).trim());
+  const all = (noPh ? [] : [{ v: allValue, label: allLabel }]).concat(values.map(v => ({ v, label: (labels && labels[v]) || v })));
   panel.innerHTML = all.map(o => '<button type="button" class="combo-opt' + (String(o.v) === String(cur) ? ' selected' : '') + '" data-combo-value="' + esc(o.v) + '">' + esc(o.label) + '</button>').join('');
   box.dataset.list = listKey || '';
   box.dataset.all = allValue;
@@ -1473,6 +1481,8 @@ document.addEventListener('input', e => {
   filterCombo(box);
 });
 document.addEventListener('click', e => {
+  const ci = e.target && e.target.closest ? e.target.closest('.combo-input') : null;
+  if (ci) { const bx = comboBox(ci); if (bx && !bx.classList.contains('open')) openCombo(bx); }
   const opt = e.target && e.target.closest ? e.target.closest('.combo-opt') : null;
   if (opt) { selectComboValue(comboBox(opt), opt.dataset.comboValue, opt.textContent.trim()); return; }
   const add = e.target && e.target.closest ? e.target.closest('.combo-add') : null;
@@ -1651,7 +1661,7 @@ const editing = {};
 const SHOW_STEP = 100, shown = {};
 function fieldHtml(def, f) {
   const id = 'f_' + def.slug + '_' + f.k;
-  if (f.t === 'list') return '<label>' + esc(f.l) + (f.req ? ' *' : '') + '<span class="combo" data-list="' + f.list + '" data-all-value="" data-all-label="اختر ' + esc(f.l) + '"><input type="hidden" id="' + id + '" name="' + f.k + '"><input type="text" class="combo-input" id="' + id + 'Input" placeholder="اختر ' + esc(f.l) + ' — اكتب للتصفية" autocomplete="off"><div class="combo-panel"></div></span></label>';
+  if (f.t === 'list') return '<label>' + esc(f.l) + (f.req ? ' *' : '') + '<span class="combo" data-list="' + f.list + '" data-all-value="" data-all-label="اختر ' + esc(f.l) + '"><input type="hidden" id="' + id + '" name="' + f.k + '"><input type="text" class="combo-input" id="' + id + 'Input" placeholder="اختر ' + esc(f.l) + '" readonly inputmode="none" autocomplete="off"><div class="combo-panel"></div></span></label>';
   if (f.t === 'textarea') return '<label>' + esc(f.l) + '<textarea name="' + f.k + '" rows="2"></textarea></label>';
   if (f.t === 'sign') return '<label>' + esc(f.l) + '<span class="signrow"><input type="text" name="' + f.k + '" autocomplete="off" placeholder="اكتب الاسم"><button type="button" class="signme" data-for="' + f.k + '" title="اكتب اسم الحساب">✍ اسمي</button></span></label>';
   const type = f.t === 'number' ? 'number' : f.t === 'date' ? 'date' : f.t === 'datetime' ? 'datetime-local' : 'text';
@@ -2985,6 +2995,7 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
   const cv = document.createElement('canvas').getContext('2d');
   function fit(el) {
     if (!el || el.offsetParent === null) return;
+    if (el.classList.contains('dtt')) return;
     const cs = getComputedStyle(el);
     cv.font = (cs.fontWeight || '400') + ' ' + (cs.fontSize || '16px') + ' ' + (cs.fontFamily || 'sans-serif');
     const txt = el.value || el.placeholder || '';
@@ -3002,6 +3013,83 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
   setTimeout(all, 300);
 })();
 
+
+
+// ---------- dates: typed text box + 📅 calendar button (all date / date-time fields) ----------
+(function () {
+  const AR = '٠١٢٣٤٥٦٧٨٩', FA = '۰۱۲۳۴۵۶۷۸۹';
+  const norm = t => String(t || '').replace(/[٠-٩]/g, c => AR.indexOf(c)).replace(/[۰-۹]/g, c => FA.indexOf(c)).replace(/[٫،,]/g, '.').replace(/\s+/g, ' ').trim();
+  const p2 = n => (n < 10 ? '0' : '') + n;
+  const valid = (y, m, d) => { if (y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1) return false; return d <= new Date(Date.UTC(y, m, 0)).getUTCDate(); };
+  // text -> iso ('' = empty, null = invalid)
+  function parse(txt, dt) {
+    const t = norm(txt); if (!t) return '';
+    const m = /^(\d{1,4})[\/\-.](\d{1,2})[\/\-.](\d{1,4})(?:[ T]+(\d{1,2})(?::(\d{2}))?)?$/.exec(t);
+    let y, mo, d, hh = 0, mi = 0;
+    if (m) {
+      if (m[1].length === 4) { y = +m[1]; mo = +m[2]; d = +m[3]; } else if (m[3].length === 4) { d = +m[1]; mo = +m[2]; y = +m[3]; } else return null;
+      if (m[4] !== undefined) { hh = +m[4]; mi = m[5] !== undefined ? +m[5] : 0; }
+    } else {
+      const g = /^(\d{2})(\d{2})(\d{4})(?:(\d{2})(\d{2}))?$/.exec(t.replace(/[ :]/g, ''));
+      if (!g) return null; d = +g[1]; mo = +g[2]; y = +g[3]; if (g[4] !== undefined) { hh = +g[4]; mi = +g[5]; }
+    }
+    if (!valid(y, mo, d) || hh > 23 || mi > 59) return null;
+    const ds = y + '-' + p2(mo) + '-' + p2(d);
+    return dt ? ds + 'T' + p2(hh) + ':' + p2(mi) : ds;
+  }
+  function show(iso, dt) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(iso || ''); if (!m) return '';
+    return m[3] + '/' + m[2] + '/' + m[1] + (dt && m[4] ? ' ' + m[4] + ':' + m[5] : '');
+  }
+  // while typing digits only: 08122026 -> 08/12/2026 (and 08/12/2026 14:30 for date-time)
+  function mask(v, dt) {
+    const t = norm(v); if (!/^[\d ]+$/.test(t.replace(/[\/:]/g, ''))) return v; if (/[\-.]/.test(t)) return v;
+    const dg = t.replace(/\D/g, ''); let o = dg.slice(0, 2); if (dg.length > 2) o += '/' + dg.slice(2, 4); if (dg.length > 4) o += '/' + dg.slice(4, 8);
+    if (dt && dg.length > 8) { o += ' ' + dg.slice(8, 10); if (dg.length > 10) o += ':' + dg.slice(10, 12); }
+    return o;
+  }
+  const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  function upgrade(nat) {
+    if (nat.dataset.dtn) return; nat.dataset.dtn = '1';
+    const dt = nat.type === 'datetime-local';
+    const wrap = document.createElement('span'); wrap.className = 'dtw';
+    const txt = document.createElement('input'); txt.type = 'text'; txt.className = 'dtt'; txt.autocomplete = 'off'; txt.setAttribute('inputmode', 'numeric'); txt.setAttribute('enterkeyhint', 'next');
+    txt.placeholder = dt ? 'يوم/شهر/سنة ساعة:دقيقة' : 'يوم/شهر/سنة';
+    const btn = document.createElement('span'); btn.className = 'dtb'; btn.textContent = '📅'; btn.title = 'اختيار من التقويم';
+    nat.parentNode.insertBefore(wrap, nat); wrap.appendChild(txt); wrap.appendChild(btn); btn.appendChild(nat);
+    nat.tabIndex = -1; nat.setAttribute('aria-label', 'تقويم');
+    if (nat.disabled) txt.disabled = true;
+    let last = desc.get.call(nat);
+    const sync = () => { last = desc.get.call(nat); txt.value = show(last, dt); txt.classList.remove('bad'); };
+    Object.defineProperty(nat, 'value', { configurable: true, get() { return desc.get.call(nat); }, set(v) { desc.set.call(nat, v); sync(); } });
+    const fire = () => { nat.dispatchEvent(new Event('input', { bubbles: true })); nat.dispatchEvent(new Event('change', { bubbles: true })); };
+    const commit = final => {
+      const r = parse(txt.value, dt);
+      if (r === null) { txt.classList.add('bad'); if (final) { toast('تاريخ غير صحيح. اكتبه هكذا: ' + (dt ? '08/12/2026 14:30' : '08/12/2026')); } return; }
+      txt.classList.remove('bad');
+      if (r !== desc.get.call(nat)) { desc.set.call(nat, r); last = r; fire(); }
+    };
+    txt.addEventListener('input', e => {
+      e.stopPropagation();
+      const m = mask(txt.value, dt); if (m !== txt.value) txt.value = m;
+      const t = norm(txt.value);
+      if (!t || t.length >= (dt ? 16 : 10)) commit(false);
+    });
+    txt.addEventListener('change', e => { e.stopPropagation(); commit(true); });
+    txt.addEventListener('blur', () => { if (parse(txt.value, dt) === null) commit(true); });
+    nat.addEventListener('change', () => { txt.value = show(desc.get.call(nat), dt); txt.classList.remove('bad'); last = desc.get.call(nat); });
+    const f = nat.form; if (f) f.addEventListener('reset', () => setTimeout(sync, 0));
+    sync();
+  }
+  function scan(root) {
+    (root || document).querySelectorAll('input[type=date],input[type=datetime-local]').forEach(n => { if (!n.dataset.dtn) { try { upgrade(n); } catch (e) {} } });
+    (root || document).querySelectorAll('.combo-input').forEach(i => { if (!i.readOnly) { i.readOnly = true; i.setAttribute('inputmode', 'none'); } });
+  }
+  let pend = false;
+  new MutationObserver(() => { if (pend) return; pend = true; setTimeout(() => { pend = false; scan(); }, 30); }).observe(document.body, { childList: true, subtree: true });
+  scan(); setTimeout(scan, 500); setInterval(scan, 3000);
+  window.parseDateText = parse;
+})();
 
 </script>
 <script>
