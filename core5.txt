@@ -286,13 +286,14 @@ body.np-balance .bal-write{display:none}
       <p class="sub">المطابقة • الوارد • الصادر • الرصيد اليومي • الإتلاف • الردهات</p>
     </div>
   </div>
-  <button id="btnHeaderUpdate" class="header-update">⬆ تحديث التطبيق</button><button id="joinBadge" class="join-badge" type="button" style="display:none" title="طلبات انضمام بانتظار موافقتك"></button>
+  <button id="btnHeaderUpdate" class="header-update" style="display:none">⬆ تحديث التطبيق</button><button id="joinBadge" class="join-badge" type="button" style="display:none" title="طلبات انضمام بانتظار موافقتك"></button>
   <button id="btnHeaderIO" class="header-update">📥📤 استيراد / تصدير</button>
   <button id="btnHeaderHelp" class="header-update">📖 مساعدة</button>
 </header>
 
 <nav class="tabs">
   <button class="tab active" data-tab="dashboard">🏠 لوحة التحكم</button>
+  <button class="tab" data-tab="search">🔎 بحث</button>
   <button class="tab" data-tab="match">🧪 المطابقة والتسليم</button>
   <button class="tab" data-tab="incoming">📥 الوارد</button>
   <button class="tab" data-tab="hall">🏥 الصادر</button>
@@ -308,6 +309,7 @@ body.np-balance .bal-write{display:none}
 <main>
 <div class="bankbar"><label>🏦 عرض بيانات: <select id="bankSel"></select></label></div>
   <section id="tab-dashboard" class="panel active"><h2>🏠 لوحة التحكم</h2><div id="dashBox"></div></section>
+  <section id="tab-search" class="panel"><h2>🔎 بحث في كل السجلات</h2><input type="search" id="gsQ" placeholder="اكتب اسم المريض أو رقم القنينة أو رقم الوصل…" autocomplete="off"><p class="hint" id="gsStat"></p><div id="gsOut"></div></section>
   <section id="tab-match" class="panel"></section>
   <section id="tab-incoming" class="panel"></section>
   <section id="tab-hall" class="panel"></section>
@@ -334,7 +336,7 @@ body.np-balance .bal-write{display:none}
       <p id="lastSync" class="hint"></p>
       <div id="syncResult"></div>
     </div>
-    <div class="io-box">
+    <div class="io-box" id="updateBox" style="display:none">
       <h3>🔄 تحديث التطبيق</h3>
       <p id="installedVersion"></p>
       <p>عند إضافة ميزات جديدة، اضغط «التحقق من وجود تحديث» ثم «تطبيق التحديث»؛ كل البيانات المحفوظة على هذا الجهاز تبقى كما هي.</p>
@@ -414,6 +416,7 @@ body.np-balance .bal-write{display:none}
       <h3>السجلات الستة</h3>
       <ul>
         <li><b>المطابقة والتسليم:</b> مريض، عمر، فصيلة، رقم القنينة، تاريخ انتهاء الصلاحية، نتيجة المطابقة، الفاحص، تاريخ الفحص، المستلم المخوّل، تاريخ ووقت الاستلام. اكتب اسم المريض فتظهر الأسماء المحفوظة لإكمال بياناته.</li>
+        <li><b>بحث:</b> مربع واحد يبحث في كل حقول كل السجلات (اسم المريض، رقم القنينة، رقم الوصل…).</li>
         <li><b>الوارد:</b> اختر «نوع الوارد»: «بوصل» (رقم الوصل والتاريخ واسم المريض فقط) أو «باليد» (يضاف المنتج الدموي وفصيلته ورقم القنينة وتاريخ السحب والنفاد والاستلام والمستلم). كل سطر = وحدة واحدة، وتُضاف تلقائياً للرصيد اليومي إذا كانت دم كامل أو كريات.</li>
         <li><b>الصادر:</b> ما يصرف للمريض (عدد الوحدات).</li>
         <li><b>الإتلاف:</b> رقم القنينة والمنتج والفصيلة وسبب الإتلاف وتاريخه.</li>
@@ -504,7 +507,10 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
 
   async function jfetch(url, opts) {
     let res;
-    try { res = await fetch(url, opts); } catch (e) { throw new Error('لا يوجد اتصال بالإنترنت'); }
+    let ctl = null, to = null;
+    try { if (typeof AbortController !== 'undefined') { ctl = new AbortController(); opts = Object.assign({}, opts, { signal: ctl.signal }); to = setTimeout(() => ctl.abort(), 30000); } } catch (e) {}
+    try { res = await fetch(url, opts); } catch (e) { clearTimeout(to); throw new Error('لا يوجد اتصال بالإنترنت أو انتهت المهلة'); }
+    clearTimeout(to);
     let body = null;
     try { body = await res.json(); } catch (e) { body = null; }
     if (!res.ok) {
@@ -536,6 +542,11 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
     });
   }
 
+  // tiny documents: meta/tick (any staff bumps it after an upload; others poll it) and config/version (admin publishes the approved build)
+  async function tickGet() { try { const r = await fs('GET', '/meta/tick'); return (r.fields && r.fields.t && r.fields.t.stringValue) || ''; } catch (e) { if (e.status === 404 || e.status === 403) return ''; throw e; } }
+  async function tickBump() { const v = Date.now() + '-' + Math.random().toString(36).slice(2, 8); await fs('PATCH', '/meta/tick', { fields: { t: { stringValue: v } } }, 'updateMask.fieldPaths=t'); return v; }
+  async function verGet() { try { const r = await fs('GET', '/config/version'); return (r.fields && r.fields.build && r.fields.build.stringValue) || ''; } catch (e) { if (e.status === 404 || e.status === 403) return ''; throw e; } }
+  async function verSet(b) { await fs('PATCH', '/config/version', { fields: { build: { stringValue: String(b) }, at: { stringValue: new Date().toISOString() } } }, 'updateMask.fieldPaths=build&updateMask.fieldPaths=at'); }
   const USER_DOMAIN = '@bloodbanks.local';
   const USER_RE = /^[a-z0-9._-]{3,30}$/;
   function toEmail(u) {
@@ -953,7 +964,7 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
     catch (e) { return { status: 'error', code: e.code || 'error', message: e.message || 'خطأ' }; }
   }
 
-  root.FB = { configured, state, signIn, signUp, createStaff, changePassword, refreshProfile, listUsers, setUser, removeUser, getInvite, setInvite, signOut, call, has: m => !!methods[m], forceNext, resetCache, dropSmall: sl => { delete small[sl]; }, stats, _listRows: listAll };
+  root.FB = { configured, state, signIn, signUp, createStaff, changePassword, refreshProfile, listUsers, setUser, removeUser, tickGet, tickBump, verGet, verSet, getInvite, setInvite, signOut, call, has: m => !!methods[m], forceNext, resetCache, dropSmall: sl => { delete small[sl]; }, stats, _listRows: listAll };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 
@@ -962,7 +973,7 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
 // Sub blood banks (المصارف الفرعية): local-first registers, synced to Firestore.
 // Records: [id, mod, cr, by, bank, ...fields]. See REGS below.
 const APP_VERSION = '1.0';
-const BUILD_ID = '2026-12-08.1300';
+const BUILD_ID = '2026-12-08.1500';
 const PFX = 'subBanks.';
 window.ACCESS_REQUEST_URL = '';
 const $ = s => document.querySelector(s);
@@ -1044,6 +1055,7 @@ function learnValue(key, v) {
   if (syncSignedIn() && navigator.onLine !== false) syncLists().catch(() => {});
 }
 function addListValue(key, value) {
+  if (!can('lists')) return { ok: false, reason: 'perm' };
   value = String(value || '').trim();
   if (!value || !DEFAULT_LISTS[key]) return { ok: false, reason: 'empty' };
   const custom = loadCustomLists();
@@ -1314,7 +1326,7 @@ function filterCombo(box) {
   const key = comboAddKind(box);
   const exists = q && comboOptions(box).some(v => v === q);
   let addBtn = panel.querySelector('.combo-add');
-  if (key && q && !exists) {
+  if (key && q && !exists && (key !== 'list' || can('lists'))) {
     if (!addBtn) { addBtn = document.createElement('button'); addBtn.type = 'button'; addBtn.className = 'combo-add'; panel.appendChild(addBtn); }
     addBtn.dataset.value = q;
     addBtn.textContent = '➕ إضافة «' + q + '» إلى القائمة';
@@ -1359,7 +1371,7 @@ function addComboValue(box, value) {
   const key = comboListKey(box);
   if (!key) return;
   const r = addListValue(key, value);
-  if (!r.ok) { toast(r.reason === 'exists' ? 'هذه القيمة موجودة already في القائمة' : 'اكتب قيمة أولاً'); return; }
+  if (!r.ok) { toast(r.reason === 'perm' ? 'إضافة قيم للقوائم للمدير أو من عنده صلاحية القوائم' : r.reason === 'exists' ? 'هذه القيمة موجودة already في القائمة' : 'اكتب قيمة أولاً'); return; }
   // addListValue rebuilt every control; re-find the box state and select
   const hidden = comboHidden(box);
   if (hidden) {
@@ -1513,10 +1525,10 @@ function rload(slug) {
   if (!RC[slug]) { try { RC[slug] = JSON.parse(localStorage.getItem(RK(slug))) || []; } catch (e) { RC[slug] = []; } }
   return RC[slug];
 }
-function rsave(slug) { try { localStorage.setItem(RK(slug), JSON.stringify(RC[slug] || [])); } catch (e) { toast('تعذّر الحفظ على الجهاز: الذاكرة ممتلئة'); } }
+function rsave(slug) { try { localStorage.setItem(RK(slug), JSON.stringify(RC[slug] || [])); } catch (e) { storageFail = true; try { showStoreWarn(); } catch (e2) {} toast('تعذّر الحفظ على الجهاز: الذاكرة ممتلئة'); } }
 function toObj(def, r) {
   const o = { id: r.id, mod: r.c[1] || '', cr: r.c[2] || '', by: r.c[3] || '', bank: r.c[4] || '' };
-  def.all.forEach((f, i) => { o[f.k] = r.c[5 + i] == null ? '' : String(r.c[5 + i]); });
+  def.all.forEach((f, i) => { let v = r.c[5 + i] == null ? '' : String(r.c[5 + i]); if (v === 'اختر ' + f.l) v = ''; o[f.k] = v; });
   return o;
 }
 function recObjs(slug) { const def = REG[slug]; return rload(slug).filter(r => !r.d).map(r => toObj(def, r)); }
@@ -1595,7 +1607,7 @@ function applyVis(slug) {
   const kv = f.elements['kind'], kind = (kv && kv.value) || 'باليد';
   def.fields.forEach(fd => { const el = f.elements[fd.k], lab = el && el.closest('label'); if (lab) lab.style.display = fieldVisible(fd, kind) ? '' : 'none'; });
 }
-const learnable = fd => fd.t === 'list' && (fd.free || ['product', 'ward', 'destroyReason'].includes(fd.list));
+const learnable = fd => false; // lists change only through the lists tab (admin / lists permission)
 // ---------- patient master record (one per name) ----------
 const ptNorm = s => String(s || '').replace(/\s+/g, ' ').trim();
 const ptList = () => visibleObjs('patients');
@@ -1673,7 +1685,10 @@ function formVals(slug) {
   const f = $('#f-' + slug), o = {};
   REG[slug].fields.forEach(fd => {
     const el = f.elements[fd.k]; let v = el ? String(el.value || '').trim() : '';
-    if (fd.free && el) { const bx = comboBox(el), inp = bx && comboInput(bx); if (inp) v = inp.value.trim(); } // typed text counts even if not picked
+    if (fd.t === 'list' && el) {
+      const bx = comboBox(el), inp = bx && comboInput(bx), typed = inp ? inp.value.trim() : v, ph = bx ? (bx.dataset.allLabel || '') : '';
+      if (typed === '' || (typed === ph && !v)) v = ''; else if (typed !== v && typed !== ph) { o.__bad = o.__bad || fd.l; }
+    }
     o[fd.k] = v;
   });
   return o;
@@ -1704,13 +1719,15 @@ function resetRegForm(slug) {
 function saveRegForm(slug) {
   const def = REG[slug], vals = formVals(slug);
   if (editing[slug] ? !can('edit') : !can('add')) { toast('ما عندك صلاحية'); return; }
+  if (vals.__bad) { toast('«' + vals.__bad + '»: اختر من القائمة. القيمة المكتوبة غير موجودة، اطلب من المدير إضافتها في تبويب القوائم'); return; }
   if (slug === 'incoming' && !vals.kind) vals.kind = 'باليد';
   const kindNow = slug === 'incoming' ? vals.kind : '';
   def.fields.forEach(fd => { if (!fieldVisible(fd, kindNow)) vals[fd.k] = ''; });
   for (const fd of def.fields) if (fd.req && fieldVisible(fd, kindNow) && !vals[fd.k]) { toast('املأ حقل «' + fd.l + '»'); return; }
   if (vals.age !== undefined && String(vals.age).length > 40) { toast('حقل العمر طويل'); return; }
   if (vals.units !== undefined && !(Number(vals.units) >= 1 && Number(vals.units) <= 100)) { toast('عدد الوحدات من 1 إلى 100'); return; }
-  def.fields.forEach(fd => { if (learnable(fd)) learnValue(fd.list, vals[fd.k]); });
+  { const orig = editing[slug] ? getObj(slug, editing[slug]) : null;
+    for (const fd of def.fields) if (fd.t === 'list' && fieldVisible(fd, kindNow) && vals[fd.k] && !getList(fd.list).includes(vals[fd.k]) && !(orig && orig[fd.k] === vals[fd.k])) { toast('«' + fd.l + '»: القيمة «' + vals[fd.k] + '» غير موجودة في القائمة، اطلب من المدير إضافتها'); return; } }
   if (['match', 'incoming', 'hall', 'ward'].includes(slug)) ptEnsure(vals);
   if (editing[slug]) { updRec(slug, editing[slug], vals); auditLog('تعديل', def.title + ': ' + (vals.patient || vals.bottle || '')); toast('تم حفظ التعديل'); }
   else { addRec(slug, vals); auditLog('إضافة', def.title + ': ' + (vals.patient || vals.bottle || '')); toast('تم الحفظ'); }
@@ -2164,12 +2181,12 @@ async function checkWebUpdate() {
     if (has) {
       const nb = buildOf(pendingPageText);
       if (el) el.innerHTML = 'تتوفر نسخة جديدة' + (nb ? ' (إصدار <b>' + esc(nb) + '</b>)' : '') + '. اضغط «تطبيق التحديث الآن». بياناتك المحفوظة تبقى كما هي.';
-      if (dl) { dl.style.display = ''; dl.textContent = '⬇️ تطبيق التحديث الآن'; dl.onclick = applyWebUpdate; }
-      if (hb) hb.textContent = '⬆ تحديث متوفر';
+      if (dl) { dl.style.display = ''; dl.textContent = '⬇️ تطبيق التحديث الآن'; dl.onclick = () => (isAdminNow() ? adminApplyUpdate() : applyWebUpdate()); }
+      updateAvail = true; refreshUpdateUi();
     } else {
       if (el) el.textContent = 'التطبيق محدَّث — لديك أحدث نسخة (' + APP_VERSION + ').';
       if (dl) dl.style.display = 'none';
-      if (hb) hb.textContent = '⬆ تحديث التطبيق';
+      updateAvail = false; refreshUpdateUi();
     }
   } catch (err) {
     if (el) el.textContent = 'تعذّر التحقق من التحديث: ' + (err.message || '');
@@ -2188,7 +2205,7 @@ if (window.PAGE_LOADER) {
   // quiet check a few seconds after start: only marks the header button
   setTimeout(() => {
     if (navigator.onLine === false) return;
-    webUpdateAvailable(false).then(has => { const hb = $('#btnHeaderUpdate'); if (has && hb) hb.textContent = '⬆ تحديث متوفر'; }).catch(() => {});
+    /* update visibility is handled by verCheck/adminUpdateCheck (admin only) */
   }, 8000);
 }
 
@@ -2250,7 +2267,7 @@ function refreshSyncUI() {
     st.textContent = 'غير مسجَّل الدخول.';
     note.style.display = 'none'; signInBtn.style.display = ''; signOutBtn.style.display = 'none'; syncBtn.disabled = true; { const cp = $('#btnChangePw'); if (cp) cp.style.display = 'none'; }
   }
-  applyPerms();
+  applyPerms(); try { refreshUpdateUi(); refreshSyncBar(); } catch (e) {}
   $('#lastSync').textContent = cache.lastSync ? 'آخر مزامنة: ' + new Date(cache.lastSync).toLocaleString('ar') : '';
   const iv = $('#installedVersion'); if (iv) iv.textContent = 'النسخة المثبّتة حالياً: ' + APP_VERSION + (window.PAGE_LOADER ? ' (إصدار ' + BUILD_ID + ')' : '');
 }
@@ -2420,6 +2437,7 @@ function renderAll() {
   fillBankSelects();
   FORM_REGS.forEach(d => renderRegList(d.slug));
   try { renderDashboard(); } catch (e) {}
+  try { if ($('#tab-search').classList.contains('active')) gsRun(); } catch (e) {}
   if ($('#tab-balance') && $('#tab-balance').classList.contains('active')) renderBalance();
   try { if (window.MS && $('#tab-monthly').classList.contains('active')) window.MS.run(); } catch (e) {}
 }
@@ -2427,6 +2445,7 @@ function switchTab(name) {
   $$('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   $$('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
   if (name === 'dashboard') renderDashboard();
+  if (name === 'search') { try { gsRun(); } catch (e) {} }
   if (name === 'balance') renderBalance();
   if (name === 'io') ioFill();
   if (name === 'monthly' && window.MS) window.MS.run();
@@ -2436,12 +2455,149 @@ function switchTab(name) {
   window.scrollTo(0, 0);
 }
 $$('.tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+// ================= batch 3: sync robustness, status bar, admin-controlled updates, global search =================
+var storageFail = false;
+function showStoreWarn() {
+  const b = $('#storeBar'); if (!b) return;
+  b.textContent = '⚠ هذا الجهاز لا يحفظ البيانات (قد يكون وضع التصفح الخاص أو الذاكرة ممتلئة). سجّل ثم اضغط «مزامنة» فوراً ولا تغلق الصفحة قبل أن يصبح «غير مرفوع» صفراً.';
+  b.style.display = '';
+}
+(function storageProbe() {
+  try { localStorage.setItem('__sbp', '1'); localStorage.removeItem('__sbp'); } catch (e) { storageFail = true; }
+  if (!window.indexedDB) storageFail = true;
+  else pageCacheDb().then(db => { try { db.close(); } catch (e) {} }).catch(() => { storageFail = true; showStoreWarn(); });
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
+  if (storageFail) setTimeout(showStoreWarn, 0);
+})();
+const p2b = n => String(n).padStart(2, '0');
+function refreshSyncBar() {
+  const b = $('#syncBar'); if (!b) return;
+  const auth = getAuth();
+  if (auth.status === 'not_configured') { b.style.display = 'none'; return; }
+  b.style.display = '';
+  const n = pendingCount(), ls = loadSyncCache().lastSync, d = ls ? new Date(ls) : null;
+  if (auth.status !== 'signed_in') { b.textContent = '⚠ غير مسجَّل الدخول: لا تتم مزامنة، السجلات على هذا الجهاز فقط. غير مرفوع: ' + n; b.className = 'sync-bar warn'; return; }
+  const age = d ? Date.now() - d.getTime() : Infinity;
+  b.textContent = '🔄 آخر مزامنة: ' + (d ? p2b(d.getHours()) + ':' + p2b(d.getMinutes()) : 'لم تتم بعد') + ' • غير مرفوع: ' + n + (n && age > 300000 ? ' ⚠ اضغط هنا للمزامنة' : '');
+  b.className = 'sync-bar' + ((n && age > 300000) || !d ? ' warn' : '');
+}
+(function () {
+  const bar = document.createElement('div'); bar.id = 'syncBar'; bar.className = 'sync-bar'; bar.style.display = 'none'; bar.setAttribute('role', 'button');
+  const sb = document.createElement('div'); sb.id = 'storeBar'; sb.className = 'sync-bar warn'; sb.style.display = 'none';
+  const h = document.querySelector('header'); if (h && h.parentNode) { h.parentNode.insertBefore(bar, h.nextSibling); h.parentNode.insertBefore(sb, h.nextSibling); }
+  bar.addEventListener('click', () => { if (syncSignedIn()) doSync(false).catch(() => {}); else switchTab('sync'); });
+  const st = document.createElement('style'); st.textContent = '.sync-bar{margin:6px 10px;padding:7px 10px;border-radius:10px;background:#ecfdf5;color:#065f46;font-size:13px;text-align:center}.sync-bar.warn{background:#fef3c7;color:#92400e}';
+  document.head.appendChild(st);
+  setInterval(refreshSyncBar, 5000); setTimeout(refreshSyncBar, 300);
+  if (storageFail) showStoreWarn();
+})();
+// auto-pull: one tiny "tick" document is polled every minute; a full pull runs only when it changed, when there are unsent records, or every 10 minutes
+let lastTick = '', lastFullAt = 0, lastPollAt = 0;
+async function pollTick(force) {
+  if (!syncSignedIn() || navigator.onLine === false || document.visibilityState === 'hidden') return;
+  if (Date.now() - lastPollAt < (force ? 15000 : 30000)) return; lastPollAt = Date.now();
+  let t = ''; try { t = (await window.FB.tickGet()) || ''; } catch (e) {}
+  if (pendingCount() || Date.now() - lastFullAt > 600000 || (t && t !== lastTick) || force === 'full') {
+    try { await doSync(true); lastFullAt = Date.now(); if (t) lastTick = t; } catch (e) {}
+    refreshSyncBar();
+  }
+}
+// admin-controlled updates: the admin publishes the approved build in config/version, every device follows it
+let updateAvail = false, lastVerAt = 0, verFail = { b: '', at: 0 };
+const isAdminNow = () => { try { const a = getAuth(); return a.status === 'signed_in' && a.role === 'admin'; } catch (e) { return false; } };
+function refreshUpdateUi() {
+  const adm = isAdminNow();
+  const hb = $('#btnHeaderUpdate'); if (hb) { hb.style.display = (adm && updateAvail) ? '' : 'none'; hb.textContent = '⬆ تحديث متوفر: اضغط لتطبيقه على كل الأجهزة'; }
+  const ub = $('#updateBox'); if (ub) ub.style.display = adm ? '' : 'none';
+}
+function idleForUpdate() {
+  if (document.querySelector('dialog[open]') || document.getElementById('ptUse')) return false;
+  return !FORM_REGS.some(d => { const f = $('#f-' + d.slug); return editing[d.slug] || (f && f.elements['patient'] && f.elements['patient'].value.trim()); });
+}
+async function adminUpdateCheck() {
+  if (!window.PAGE_LOADER || !isAdminNow() || navigator.onLine === false) { refreshUpdateUi(); return; }
+  try { updateAvail = await webUpdateAvailable(true); } catch (e) {}
+  refreshUpdateUi();
+}
+async function adminApplyUpdate() {
+  const el = $('#updateResult');
+  if (!isAdminNow()) { toast('التحديث للمدير فقط'); return; }
+  try { if (!pendingPageText) { await adminUpdateCheck(); } if (!pendingPageText) { toast('لا يوجد تحديث'); return; } } catch (e) { toast('تعذّر التحقق من التحديث'); return; }
+  const nb = buildOf(pendingPageText); if (!nb) { toast('ملف التحديث غير صالح'); return; }
+  if (!confirm('تطبيق التحديث (' + nb + ') على كل الأجهزة؟ كل جهاز يزامن سجلاته ثم يتحدث تلقائياً عند فتح التطبيق.')) return;
+  try {
+    await doSync(true);
+    if (pendingCount() > 0) { toast('توجد سجلات غير مرفوعة على هذا الجهاز، زامن أولاً'); return; }
+    try { await window.FB.verSet(nb); } catch (e) { toast('تعذّر نشر النسخة المعتمدة: ' + (e.message || '') + ' (تأكد من نشر ملف القواعد الجديد)'); return; }
+    await pageCachePut(pendingPageText);
+    if (el) el.textContent = 'تم التحديث، جارٍ إعادة التشغيل…';
+    setTimeout(() => location.reload(), 400);
+  } catch (e) { toast('تعذّر التحديث: ' + (e.message || '')); }
+}
+async function verCheck() {
+  if (!window.PAGE_LOADER || !syncSignedIn() || navigator.onLine === false) return;
+  if (Date.now() - lastVerAt < 60000) return; lastVerAt = Date.now();
+  if (isAdminNow()) adminUpdateCheck();
+  let b = ''; try { b = (await window.FB.verGet()) || ''; } catch (e) { return; }
+  if (!b || b === BUILD_ID) return;
+  if (verFail.b === b && Date.now() - verFail.at < 300000) return;
+  if (!idleForUpdate()) return;
+  try {
+    await doSync(true);
+    if (pendingCount() > 0 || !idleForUpdate()) return;
+    const t = await fetchLatestPage(true);
+    if (buildOf(t) !== b) { verFail = { b, at: Date.now() }; return; }
+    await pageCachePut(t);
+    setTimeout(() => location.reload(), 300);
+  } catch (e) { verFail = { b, at: Date.now() }; }
+}
+let fgT = null;
+function onForeground() {
+  if (document.visibilityState === 'hidden') return;
+  clearTimeout(fgT);
+  fgT = setTimeout(() => { pollTick(true); verCheck(); refreshSyncBar(); }, 800);
+}
+document.addEventListener('visibilitychange', onForeground);
+window.addEventListener('focus', onForeground);
+window.addEventListener('pageshow', onForeground);
+window.addEventListener('online', onForeground);
+setInterval(() => pollTick(false), 60000);
+setInterval(verCheck, 600000);
+setTimeout(() => { verCheck(); refreshUpdateUi(); }, 6000);
+// ---------- global search: one box, all fields, all registers ----------
+function gsRun() {
+  const inp = $('#gsQ'); if (!inp) return;
+  const words = normH(inp.value).split(' ').filter(Boolean), out = $('#gsOut'), stat = $('#gsStat');
+  if (!words.length) { stat.textContent = 'اكتب اسم المريض أو رقم القنينة أو رقم الوصل أو أي قيمة للبحث في كل السجلات.'; out.innerHTML = ''; return; }
+  let total = 0, html = '';
+  FORM_REGS.forEach(def => {
+    const hits = visibleObjs(def.slug).filter(o => { const t = normH(def.all.map(fd => o[fd.k]).join(' ')); return words.every(w => t.includes(w)); });
+    hits.sort((a, b) => (b.cr || '') < (a.cr || '') ? -1 : (b.cr || '') > (a.cr || '') ? 1 : 0);
+    total += hits.length;
+    if (hits.length) html += '<h3>' + def.icon + ' ' + esc(def.title) + ' (' + hits.length + ')</h3>' + hits.slice(0, 30).map(o => regCard(def, o)).join('') + (hits.length > 30 ? '<p class="hint">يوجد ' + (hits.length - 30) + ' نتيجة أخرى، أضف كلمة لتضييق البحث.</p>' : '');
+  });
+  stat.textContent = 'النتائج: ' + total + (effBank() ? ' • المصرف: ' + effBank() + ' (غيّر «عرض بيانات» إلى كل المصارف للبحث في الجميع)' : ' • كل المصارف');
+  out.innerHTML = html || '<div class="empty">لا توجد نتائج.</div>';
+}
+(function () {
+  const q = $('#gsQ'); if (!q) return;
+  let t = null; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(gsRun, 200); });
+  $('#gsOut').addEventListener('click', ev => {
+    const b = ev.target.closest('.act-edit'); if (!b) return;
+    ev.stopPropagation();
+    if (!can('edit')) { toast('ما عندك صلاحية التعديل'); return; }
+    switchTab(b.dataset.slug); startEdit(b.dataset.slug, b.dataset.id);
+  });
+})();
+
 $('#bankSel').addEventListener('change', e => { localStorage.setItem(BANK_FILTER_KEY, e.target.value); renderAll(); });
 
 // ---------- sync ----------
 const SYNC_CACHE_KEY = PFX + 'sync.v1';
 function loadSyncCache() { try { return JSON.parse(localStorage.getItem(SYNC_CACHE_KEY)) || {}; } catch (e) { return {}; } }
 function saveSyncCache(c) { localStorage.setItem(SYNC_CACHE_KEY, JSON.stringify(c)); }
+let tickDirty = false;
 async function syncReg(slug) {
   const res = await callBridgeAsync('regGetRows', slug);
   if (!res || res.status !== 'ok') throw new Error((res && res.message) || 'تعذّرت قراءة ' + REG[slug].title);
@@ -2466,6 +2622,7 @@ async function syncReg(slug) {
   if (push.length) {
     const up = await callBridgeAsync('regUpsert', slug, JSON.stringify(push));
     if (!up || up.status !== 'ok') { RC[slug] = Array.from(map.values()); rsave(slug); throw new Error((up && up.message) || 'تعذّر الرفع'); }
+    tickDirty = true;
     const ids = new Set(push.map(p => p.id));
     for (const r of Array.from(map.values())) if (ids.has(r.id)) { r.dirty = 0; r.sy = 1; if (r.d) map.delete(r.id); }
   }
@@ -2475,7 +2632,8 @@ async function syncReg(slug) {
 let syncing = null;
 function doSync(quiet) {
   if (syncing) return syncing;
-  syncing = doSync0(quiet).finally(() => { syncing = null; });
+  let to; const guard = new Promise((_, rej) => { to = setTimeout(() => rej(new Error('انتهت مهلة المزامنة، حاول مرة أخرى')), 90000); });
+  syncing = Promise.race([doSync0(quiet), guard]).finally(() => { clearTimeout(to); syncing = null; });
   return syncing;
 }
 async function doSync0(quiet) {
@@ -2496,6 +2654,7 @@ async function doSync0(quiet) {
     let extra = '';
     try { const l = await syncLists(); if (l.ok && l.uploaded) extra += ' • تم تحديث القوائم'; } catch (e) {}
     try { const a = await syncAudit(); if (a.ok && a.uploaded) extra += ' • سجل التدقيق: رُفع ' + a.uploaded; } catch (e) {}
+    if (tickDirty && !errs.length) { try { await window.FB.tickBump(); tickDirty = false; } catch (e) {} }
     const cache = loadSyncCache(); cache.lastSync = new Date().toISOString(); saveSyncCache(cache);
     renderAll(); refreshSyncUI();
     const msg = 'تمت المزامنة: رُفع ' + up + '، نُزّل ' + down + (removed ? '، حُذف ' + removed : '') + extra + (errs.length ? ' • تعذّر: ' + errs.join('، ') : '');
@@ -2605,7 +2764,7 @@ $('#doImport').addEventListener('click', () => {
   if (!can('import')) { toast('ما عندك صلاحية الاستيراد'); return; }
   if (!pendingImport) return;
   const { slug, good } = pendingImport;
-  good.forEach(v => { REG[slug].fields.forEach(fd => { if (learnable(fd)) learnValue(fd.list, v[fd.k]); }); if (['match', 'incoming', 'hall', 'ward'].includes(slug)) ptEnsure(v); addRec(slug, v); });
+  good.forEach(v => { REG[slug].fields.forEach(fd => { if (can('lists') && fd.t === 'list' && v[fd.k]) learnValue(fd.list, v[fd.k]); }); if (['match', 'incoming', 'hall', 'ward'].includes(slug)) ptEnsure(v); addRec(slug, v); });
   auditLog('استيراد', REG[slug].title + ': ' + good.length);
   $('#importResult').textContent = 'تم استيراد ' + good.length + ' سجل إلى ' + REG[slug].title + '. اضغط «مزامنة» لرفعها.';
   pendingImport = null; $('#doImport').disabled = true; $('#importFile').value = ''; $('#importPreview').textContent = '';
@@ -2715,7 +2874,7 @@ $('#btnChangeInstitution').addEventListener('click', () => openInstitutionDialog
 $('#institutionDialog').addEventListener('close', () => { if (institutionDialogRequired && !institutionComplete()) openInstitutionDialog(true); });
 $('#btnCheckUpdate').addEventListener('click', () => checkWebUpdate());
 $('#btnHeaderIO').addEventListener('click', () => { switchTab('io'); });
-$('#btnHeaderUpdate').addEventListener('click', () => { switchTab('sync'); const el = $('#installedVersion'); if (el && el.scrollIntoView) el.scrollIntoView(); });
+$('#btnHeaderUpdate').addEventListener('click', () => { adminApplyUpdate(); });
 const helpDialog = $('#helpDialog');
 $('#btnHeaderHelp').addEventListener('click', () => { if (helpDialog && helpDialog.showModal) helpDialog.showModal(); });
 $('#btnCloseHelp').addEventListener('click', () => { if (helpDialog) helpDialog.close(); });
