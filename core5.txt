@@ -283,7 +283,7 @@ body.np-balance .bal-write{display:none}
     <div class="header-icon">🩸</div>
     <div class="header-titles">
       <h1>المصارف الفرعية</h1>
-      <p class="sub">المطابقة • الوارد • الصالة • الرصيد اليومي • الإتلاف • الرفات</p>
+      <p class="sub">المطابقة • الوارد • الصادر • الرصيد اليومي • الإتلاف • الردهات</p>
     </div>
   </div>
   <button id="btnHeaderUpdate" class="header-update">⬆ تحديث التطبيق</button><button id="joinBadge" class="join-badge" type="button" style="display:none" title="طلبات انضمام بانتظار موافقتك"></button>
@@ -295,10 +295,10 @@ body.np-balance .bal-write{display:none}
   <button class="tab active" data-tab="dashboard">🏠 لوحة التحكم</button>
   <button class="tab" data-tab="match">🧪 المطابقة والتسليم</button>
   <button class="tab" data-tab="incoming">📥 الوارد</button>
-  <button class="tab" data-tab="hall">🏥 الصالة</button>
+  <button class="tab" data-tab="hall">🏥 الصادر</button>
   <button class="tab" data-tab="balance">⚖️ الرصيد اليومي</button>
   <button class="tab" data-tab="destroy">🗑️ الإتلاف</button>
-  <button class="tab" data-tab="ward">🛏️ الرفات</button>
+  <button class="tab" data-tab="ward">🛏️ الردهات</button>
   <button class="tab" data-tab="monthly">📅 التقارير الشهرية</button>
   <button class="tab" data-tab="stats">📊 استعلام مخصص</button>
   <button class="tab" data-tab="sync">☁️ قاعدة البيانات المشتركة</button>
@@ -413,11 +413,11 @@ body.np-balance .bal-write{display:none}
       </div>
       <h3>السجلات الستة</h3>
       <ul>
-        <li><b>المطابقة والتسليم:</b> مريض، عمر، فصيلة، رقم الطبلة (رقم ملف المريض)، الفاحص والمستلم (اكتب الاسم أو اضغط «✍ اسمي»)، التاريخ، الملاحظات.</li>
-        <li><b>الوارد:</b> المنتج الدموي وفصيلته وتاريخ السحب والنفاد والاستلام. كل سطر = وحدة واحدة، وتُضاف تلقائياً للرصيد اليومي إذا كانت دم كامل أو كريات.</li>
-        <li><b>الصالة:</b> ما يصرف للمريض في الصالة (عدد الوحدات).</li>
+        <li><b>المطابقة والتسليم:</b> مريض، عمر، فصيلة، رقم القنينة، تاريخ انتهاء الصلاحية، نتيجة المطابقة، الفاحص، تاريخ الفحص، المستلم المخوّل، تاريخ ووقت الاستلام. اكتب اسم المريض فتظهر الأسماء المحفوظة لإكمال بياناته.</li>
+        <li><b>الوارد:</b> اختر «نوع الوارد»: «بوصل» (رقم الوصل والتاريخ واسم المريض فقط) أو «باليد» (يضاف المنتج الدموي وفصيلته ورقم القنينة وتاريخ السحب والنفاد والاستلام والمستلم). كل سطر = وحدة واحدة، وتُضاف تلقائياً للرصيد اليومي إذا كانت دم كامل أو كريات.</li>
+        <li><b>الصادر:</b> ما يصرف للمريض (عدد الوحدات).</li>
         <li><b>الإتلاف:</b> رقم القنينة والمنتج والفصيلة وسبب الإتلاف وتاريخه.</li>
-        <li><b>الرفات:</b> الدم المعطى داخل الردهات.</li>
+        <li><b>الردهات:</b> الدم المعطى داخل الردهات.</li>
         <li><b>الرصيد اليومي:</b> اختر التاريخ والشفت. المدور ينتقل تلقائياً من الشفت السابق، المضاف والمصروف يُحسبان من السجلات، المسترجع تكتبه. «إغلاق الشفت» يسجّل المسلِّم والوقت ويرحّل الرصيد للشفت التالي. المتبقي = المدور + المضاف − المصروف + المسترجع.</li>
       </ul>
       <h3>التقارير الشهرية</h3>
@@ -477,8 +477,8 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
   const CFG = () => root.FB_CONFIG || {};
   const SESSION_KEY = 'subBanks.fb.session.v1';
   const TAB_SLUG = {
-    'سجل المطابقة': 'match', 'سجل الوارد': 'incoming', 'سجل الصالة': 'hall', 'سجل الرصيد': 'balance', 'سجل الشفتات': 'shifts',
-    'سجل الإتلاف': 'destroy', 'سجل الرفات': 'ward', 'الشهري': 'monthly',
+    'سجل المطابقة': 'match', 'سجل الوارد': 'incoming', 'سجل الصادر': 'hall', 'سجل الصالة': 'hall', 'سجل الرصيد': 'balance', 'سجل الشفتات': 'shifts',
+    'سجل الإتلاف': 'destroy', 'سجل اعطاء الدم داخل الردهات': 'ward', 'سجل إعطاء الدم داخل الردهات': 'ward', 'سجل الردهات': 'ward', 'سجل الرفات': 'ward', 'الشهري': 'monthly', 'سجل المرضى': 'patients',
     'القوائم': 'lists', 'سجل التدقيق': 'audit', 'المخولون': 'roles', 'الإعدادات': 'settings',
   };
   const ls = () => root.localStorage;
@@ -597,12 +597,17 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
     await setUser(r.localId, true, o.role === 'admin' ? 'admin' : 'entry', typeof o.perms === 'string' ? o.perms : undefined, (o.inst && o.inst.b) ? o.inst : undefined);
     return { uid: r.localId, username };
   }
+  async function removeUser(uid) {
+    if (!session || uid === session.uid) throw new Error('لا يمكنك حذف حسابك');
+    await fs('PATCH', '/users/' + uid, { fields: { active: { booleanValue: false }, removed: { booleanValue: true } } }, 'updateMask.fieldPaths=active&updateMask.fieldPaths=removed');
+  }
   async function listUsers() {
     const out = []; let pageToken = '';
     do {
       const r = await fs('GET', '/users', null, 'pageSize=300' + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''));
       (r.documents || []).forEach(d => {
         const f = d.fields || {};
+        if (f.removed && f.removed.booleanValue === true) return;
         out.push({ uid: d.name.split('/').pop(), active: !!(f.active && f.active.booleanValue === true),
           role: (f.role && f.role.stringValue) || 'entry', perms: (f.perms && f.perms.stringValue != null) ? f.perms.stringValue : null, name: (f.name && f.name.stringValue) || '', username: (f.username && f.username.stringValue) || '' });
       });
@@ -713,7 +718,7 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
   // created after the last seen `ts`, and documents edited after the last seen
   // `upd`. Tabs that are rewritten (lists, roles, settings) are read in full
   // but at most once per 10 minutes. The query start is min(last seen, now - 2 min), which covers clocks up to 2 minutes apart.
-  const INCR = new Set(['match', 'incoming', 'hall', 'balance', 'shifts', 'destroy', 'ward', 'monthly', 'audit']);
+  const INCR = new Set(['patients', 'match', 'incoming', 'hall', 'balance', 'shifts', 'destroy', 'ward', 'monthly', 'audit']);
   const OVERLAP = 120000, THROTTLE = 3000, SMALL_TTL = 600000, LEGACY_FULL_MS = 1800000;
   let legacyUpd = false; // rules still reject the `upd` field: edits are only seen on a full refresh
   const caches = {}, inflight = {}, small = {};
@@ -948,7 +953,7 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
     catch (e) { return { status: 'error', code: e.code || 'error', message: e.message || 'خطأ' }; }
   }
 
-  root.FB = { configured, state, signIn, signUp, createStaff, changePassword, refreshProfile, listUsers, setUser, getInvite, setInvite, signOut, call, has: m => !!methods[m], forceNext, resetCache, dropSmall: sl => { delete small[sl]; }, stats, _listRows: listAll };
+  root.FB = { configured, state, signIn, signUp, createStaff, changePassword, refreshProfile, listUsers, setUser, removeUser, getInvite, setInvite, signOut, call, has: m => !!methods[m], forceNext, resetCache, dropSmall: sl => { delete small[sl]; }, stats, _listRows: listAll };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 
@@ -957,7 +962,7 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
 // Sub blood banks (المصارف الفرعية): local-first registers, synced to Firestore.
 // Records: [id, mod, cr, by, bank, ...fields]. See REGS below.
 const APP_VERSION = '1.0';
-const BUILD_ID = '2026-12-07.2037';
+const BUILD_ID = '2026-12-08.1300';
 const PFX = 'subBanks.';
 window.ACCESS_REQUEST_URL = '';
 const $ = s => document.querySelector(s);
@@ -1004,12 +1009,15 @@ const DEFAULT_LISTS = {
   shift: SHIFT_DEFAULTS.slice(),
   destroyReason: DESTROY_REASON_DEFAULTS.slice(),
   ward: [],
+  receiver: [],
+  age: [], bottle: [], receiptNo: [], formNo: [], result: [], examiner: [], organizer: [],
+  incomingKind: ['باليد', 'بوصل'],
   directorate: [],
   bloodBankName: [],
 };
 const LIST_TITLES = {
   blood: 'فصيلة الدم', product: 'نوع المنتج الدموي', shift: 'الشفت', destroyReason: 'سبب الإتلاف',
-  ward: 'الردهات (الرده)', directorate: 'دوائر الصحة', bloodBankName: 'المصارف الفرعية / المستشفيات',
+  ward: 'الردهات (الرده)', receiver: 'أسماء المستلمين', age: 'الأعمار', bottle: 'أرقام القناني', receiptNo: 'أرقام الوصل', formNo: 'أرقام استمارة التجهيز', result: 'نتائج المطابقة', examiner: 'أسماء الفاحصين', organizer: 'أسماء منظمي الاستمارة', incomingKind: 'نوع الوارد', directorate: 'دوائر الصحة', bloodBankName: 'المصارف الفرعية / المستشفيات',
 };
 const LIST_HEADER_TO_KEY = {}; Object.keys(LIST_TITLES).forEach(k => { LIST_HEADER_TO_KEY[LIST_TITLES[k]] = k; });
 function emptyLists() { const o = {}; Object.keys(DEFAULT_LISTS).forEach(k => { o[k] = []; }); return o; }
@@ -1445,19 +1453,35 @@ function fillBankSelects() {
 
 // ---------- register definitions ----------
 const F = (k, l, t, o) => Object.assign({ k, l, t: t || 'text' }, o || {});
+// a text field that is a dropdown list; a typed value is saved into the list
+const L = (k, l, list, o) => Object.assign({ k, l, t: 'list', list, free: 1 }, o || {});
 const REGS = [
-  { slug: 'match', title: 'سجل المطابقة والتسليم', icon: '🧪', datef: 'date', fields: [
-    F('patient', 'اسم المريض', 'text', { req: 1 }), F('age', 'عمر المريض', 'number'), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }),
-    F('file', 'رقم الطبلة', 'text'), F('examiner', 'اسم الفاحص وتوقيعه', 'sign'), F('date', 'تاريخ الفحص', 'date', { req: 1 }),
-    F('receiver', 'اسم المستلم وتوقيعه', 'sign'), F('notes', 'الملاحظات', 'textarea')] },
-  { slug: 'incoming', title: 'سجل الوارد', icon: '📥', datef: 'recvAt', fields: [
-    F('patient', 'اسم المريض', 'text', { req: 1 }), F('age', 'عمر المريض', 'number'), F('product', 'نوع المنتج الدموي', 'list', { list: 'product', req: 1 }),
-    F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }), F('drawDate', 'تاريخ السحب', 'date'), F('expDate', 'تاريخ النفاد', 'date'),
-    F('recvAt', 'تاريخ ووقت الاستلام', 'datetime', { req: 1 }), F('shift', 'الشفت', 'list', { list: 'shift', req: 1 })] },
-  { slug: 'hall', title: 'سجل الصالة', icon: '🏥', datef: 'date', fields: [
-    F('patient', 'اسم المريض', 'text', { req: 1 }), F('age', 'عمر المريض', 'number'), F('file', 'رقم الطبلة', 'text'), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }),
+  { slug: 'match', title: 'سجل المطابقة والتسليم', icon: '🧪', datef: 'date',
+    // storage order is fixed (old rows keep their cells); 'file' and 'notes' are kept as hidden legacy slots
+    all: [F('patient', 'اسم المريض', 'text'), F('age', 'عمر المريض', 'text'), F('blood', 'فصيلة الدم', 'list'), F('file', 'رقم الطبلة', 'text'), F('examiner', 'اسم الفاحص', 'text'), F('date', 'تاريخ الفحص', 'date'), F('receiver', 'اسم المستلم المخوّل', 'text'), F('notes', 'الملاحظات', 'textarea'),
+      F('bottle', 'رقم القنينة', 'text'), F('expDate', 'تاريخ انتهاء الصلاحية', 'date'), F('result', 'نتيجة المطابقة', 'text'), F('receiptAt', 'تاريخ ووقت الاستلام', 'datetime')],
+    fields: [
+    F('patient', 'اسم المريض', 'text', { req: 1 }), L('age', 'عمر المريض', 'age'), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }),
+    L('bottle', 'رقم القنينة', 'bottle'), F('expDate', 'تاريخ انتهاء الصلاحية', 'date'), L('result', 'نتيجة المطابقة', 'result'),
+    L('examiner', 'اسم الفاحص', 'examiner'), F('date', 'تاريخ الفحص', 'date', { req: 1 }),
+    L('receiver', 'اسم المستلم المخوّل', 'receiver'), F('receiptAt', 'تاريخ ووقت الاستلام', 'datetime')] },
+  { slug: 'incoming', title: 'سجل الوارد', icon: '📥', datef: 'recvAt', datef2: 'receiptDate',
+    all: [F('patient', 'اسم المريض', 'text'), F('age', 'عمر المريض', 'text'), F('product', 'نوع المنتج الدموي', 'list'), F('blood', 'فصيلة الدم', 'list'), F('drawDate', 'تاريخ السحب', 'date'), F('expDate', 'تاريخ النفاد', 'date'), F('recvAt', 'تاريخ ووقت الاستلام', 'datetime'), F('shift', 'الشفت', 'list'),
+      F('kind', 'نوع الوارد', 'list'), F('receiptNo', 'رقم الوصل', 'text'), F('receiptDate', 'التاريخ', 'date'), F('bottle', 'رقم القنينة', 'text'), F('receiver', 'اسم المستلم', 'text')],
+    fields: [
+    F('patient', 'اسم المريض', 'text', { req: 1 }), F('kind', 'نوع الوارد', 'list', { list: 'incomingKind', req: 1, def: 'باليد' }),
+    L('receiptNo', 'رقم الوصل', 'receiptNo', { req: 1 }), F('receiptDate', 'التاريخ', 'date', { req: 1 }),
+    L('age', 'عمر المريض', 'age', { h: 1 }), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1, h: 1 }), L('bottle', 'رقم القنينة', 'bottle', { h: 1 }),
+    F('product', 'نوع المنتج الدموي', 'list', { list: 'product', req: 1, h: 1 }), F('drawDate', 'تاريخ السحب', 'date', { h: 1 }), F('expDate', 'تاريخ النفاد', 'date', { h: 1 }),
+    L('receiver', 'اسم المستلم', 'receiver', { h: 1 }),
+    F('recvAt', 'تاريخ ووقت الاستلام', 'datetime', { req: 1, h: 1 }), F('shift', 'الشفت', 'list', { list: 'shift', req: 1, h: 1 })] },
+  { slug: 'hall', title: 'سجل الصادر', icon: '🏥', datef: 'date',
+    all: [F('patient', 'اسم المريض', 'text'), F('age', 'عمر المريض', 'text'), F('file', 'رقم الطبلة', 'text'), F('blood', 'فصيلة الدم', 'list'), F('product', 'نوع المنتج المطلوب', 'list'), F('units', 'عدد الوحدات', 'number'), F('organizer', 'اسم منظم الاستمارة', 'text'), F('date', 'التاريخ', 'date'), F('shift', 'الشفت', 'list'), F('formNo', 'رقم استمارة التجهيز', 'text')],
+    fields: [
+    F('patient', 'اسم المريض', 'text', { req: 1 }), L('age', 'عمر المريض', 'age'), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }),
     F('product', 'نوع المنتج المطلوب', 'list', { list: 'product', req: 1 }), F('units', 'عدد الوحدات', 'number', { req: 1, def: '1' }),
-    F('organizer', 'اسم منظم الاستلامة', 'sign'), F('date', 'التاريخ', 'date', { req: 1 }), F('shift', 'الشفت', 'list', { list: 'shift', req: 1 })] },
+    L('formNo', 'رقم استمارة التجهيز', 'formNo'),
+    L('organizer', 'اسم منظم الاستمارة', 'organizer'), F('date', 'التاريخ', 'date', { req: 1 }), F('shift', 'الشفت', 'list', { list: 'shift', req: 1 })] },
   { slug: 'balance', title: 'سجل الرصيد اليومي', icon: '⚖️', datef: 'date', hidden: true, fields: [
     F('date', 'التاريخ', 'date'), F('shift', 'الشفت'), F('blood', 'فصيلة الدم'), F('carried', 'الرصيد المدور', 'number'), F('added', 'الدم المضاف', 'number'),
     F('returned', 'الدم المسترجع', 'number'), F('issued', 'الدم المصروف', 'number'), F('remaining', 'الرصيد المتبقي', 'number')] },
@@ -1468,13 +1492,16 @@ const REGS = [
     F('bottle', 'رقم القنينة', 'text', { req: 1 }), F('product', 'نوع المنتج', 'list', { list: 'product', req: 1 }), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }),
     F('drawDate', 'تاريخ السحب', 'date'), F('expDate', 'تاريخ النفاد', 'date'), F('reason', 'سبب الإتلاف', 'list', { list: 'destroyReason', req: 1 }),
     F('destroyDate', 'تاريخ الإتلاف', 'date', { req: 1 }), F('shift', 'الشفت', 'list', { list: 'shift', req: 1 })] },
-  { slug: 'ward', title: 'سجل إعطاء الدم داخل الرفات', icon: '🛏️', datef: 'at', fields: [
-    F('patient', 'اسم المريض', 'text', { req: 1 }), F('age', 'العمر', 'number'), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }),
+  { slug: 'ward', title: 'سجل إعطاء الدم داخل الردهات', icon: '🛏️', datef: 'at', fields: [
+    F('patient', 'اسم المريض', 'text', { req: 1 }), L('age', 'العمر', 'age'), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }),
     F('ward', 'الرده', 'list', { list: 'ward', req: 1 }), F('product', 'نوع المنتج', 'list', { list: 'product', req: 1 }),
-    F('receiver', 'اسم المستلم وتوقيعه', 'sign'), F('at', 'التاريخ والوقت', 'datetime', { req: 1 }), F('shift', 'الشفت', 'list', { list: 'shift', req: 1 })] },
+    L('receiver', 'اسم المستلم', 'receiver'), F('at', 'التاريخ والوقت', 'datetime', { req: 1 }), F('shift', 'الشفت', 'list', { list: 'shift', req: 1 })] },
   { slug: 'monthly', title: 'خانات التقارير الشهرية', icon: '📅', datef: '', hidden: true, fields: [
     F('rep', 'التقرير'), F('month', 'الشهر'), F('key', 'الخانة'), F('val', 'القيمة')] },
+  { slug: 'patients', title: 'سجل المرضى', icon: '🧑‍⚕️', datef: '', hidden: true, fields: [
+    F('name', 'اسم المريض'), F('age', 'العمر'), F('blood', 'فصيلة الدم')] },
 ];
+REGS.forEach(d => { d.all = d.all || d.fields; });
 const REG = {}; REGS.forEach(d => { REG[d.slug] = d; });
 const REG_SLUGS = REGS.map(d => d.slug);
 const FORM_REGS = REGS.filter(d => !d.hidden);
@@ -1489,7 +1516,7 @@ function rload(slug) {
 function rsave(slug) { try { localStorage.setItem(RK(slug), JSON.stringify(RC[slug] || [])); } catch (e) { toast('تعذّر الحفظ على الجهاز: الذاكرة ممتلئة'); } }
 function toObj(def, r) {
   const o = { id: r.id, mod: r.c[1] || '', cr: r.c[2] || '', by: r.c[3] || '', bank: r.c[4] || '' };
-  def.fields.forEach((f, i) => { o[f.k] = r.c[5 + i] == null ? '' : String(r.c[5 + i]); });
+  def.all.forEach((f, i) => { o[f.k] = r.c[5 + i] == null ? '' : String(r.c[5 + i]); });
   return o;
 }
 function recObjs(slug) { const def = REG[slug]; return rload(slug).filter(r => !r.d).map(r => toObj(def, r)); }
@@ -1502,7 +1529,7 @@ function scheduleAutoSync() {
 }
 function addRec(slug, vals, id) {
   const def = REG[slug], now = new Date().toISOString(); id = id || uid();
-  const cells = [id, now, now, currentEnteredBy(), curBank()].concat(def.fields.map(f => String(vals[f.k] == null ? '' : vals[f.k])));
+  const cells = [id, now, now, currentEnteredBy(), curBank()].concat(def.all.map(f => String(vals[f.k] == null ? '' : vals[f.k])));
   const arr = rload(slug), ex = arr.find(r => r.id === id);
   if (ex) { cells[2] = ex.c[2] || now; cells[3] = ex.c[3] || cells[3]; cells[4] = ex.c[4] || cells[4]; ex.c = cells; ex.d = 0; ex.dirty = 1; }
   else arr.push({ id, c: cells, d: 0, dirty: 1, sy: 0 });
@@ -1511,7 +1538,7 @@ function addRec(slug, vals, id) {
 }
 function updRec(slug, id, vals) {
   const def = REG[slug], r = rload(slug).find(x => x.id === id && !x.d); if (!r) return false;
-  def.fields.forEach((f, i) => { if (vals[f.k] !== undefined) r.c[5 + i] = String(vals[f.k] == null ? '' : vals[f.k]); });
+  def.all.forEach((f, i) => { if (vals[f.k] !== undefined) r.c[5 + i] = String(vals[f.k] == null ? '' : vals[f.k]); });
   r.c[1] = new Date().toISOString(); r.dirty = 1;
   rsave(slug); scheduleAutoSync(); return true;
 }
@@ -1559,6 +1586,75 @@ function fieldHtml(def, f) {
   const type = f.t === 'number' ? 'number' : f.t === 'date' ? 'date' : f.t === 'datetime' ? 'datetime-local' : 'text';
   return '<label>' + esc(f.l) + (f.req ? ' *' : '') + '<input type="' + type + '" name="' + f.k + '"' + (f.t === 'number' ? ' inputmode="numeric" min="0"' : '') + ' autocomplete="off"></label>';
 }
+
+// ---------- conditional fields (سجل الوارد: باليد / بوصل) ----------
+function fieldVisible(fd, kind) { return !(fd.h && kind === 'بوصل'); }
+function applyVis(slug) {
+  if (slug !== 'incoming') return;
+  const def = REG[slug], f = $('#f-' + slug); if (!f) return;
+  const kv = f.elements['kind'], kind = (kv && kv.value) || 'باليد';
+  def.fields.forEach(fd => { const el = f.elements[fd.k], lab = el && el.closest('label'); if (lab) lab.style.display = fieldVisible(fd, kind) ? '' : 'none'; });
+}
+const learnable = fd => fd.t === 'list' && (fd.free || ['product', 'ward', 'destroyReason'].includes(fd.list));
+// ---------- patient master record (one per name) ----------
+const ptNorm = s => String(s || '').replace(/\s+/g, ' ').trim();
+const ptList = () => visibleObjs('patients');
+const ptFind = name => { const n = ptNorm(name); return ptList().find(o => ptNorm(o.name) === n) || null; };
+function ptEnsure(vals) {
+  try {
+    const n = ptNorm(vals.patient); if (!n) return;
+    const m = ptFind(n);
+    if (!m) { addRec('patients', { name: n, age: vals.age || '', blood: vals.blood || '' }); return; }
+    const u = {}; if (!m.age && vals.age) u.age = vals.age; if (!m.blood && vals.blood) u.blood = vals.blood;
+    if (Object.keys(u).length) updRec('patients', m.id, u);
+  } catch (e) {}
+}
+function ptEntries(name) {
+  const n = ptNorm(name), out = [];
+  ['match', 'incoming', 'hall', 'ward'].forEach(sl => visibleObjs(sl).forEach(o => { if (ptNorm(o.patient) === n) out.push({ sl, o }); }));
+  out.sort((a, b) => (b.o.cr || '') < (a.o.cr || '') ? -1 : 1);
+  return out;
+}
+function ptAttach(slug) {
+  const f = $('#f-' + slug); if (!f) return;
+  const el = f.elements['patient']; if (!el || el.dataset.pt) return; el.dataset.pt = '1';
+  const lab = el.closest('label'), box = document.createElement('div');
+  box.style.cssText = 'display:none;margin:-4px 0 8px;border:1px solid #d6d3d1;border-radius:10px;background:#fff;overflow:hidden';
+  lab.parentNode.insertBefore(box, lab.nextSibling);
+  el.addEventListener('input', () => {
+    const q = ptNorm(el.value).toLowerCase();
+    const hits = q.length < 2 ? [] : ptList().filter(o => ptNorm(o.name).toLowerCase().includes(q)).slice(0, 8);
+    if (!hits.length) { box.style.display = 'none'; return; }
+    box.innerHTML = '<div class="hint" style="padding:6px 10px">مرضى محفوظون، اضغط على الاسم لفتح صفحة إكمال البيانات:</div>' + hits.map(o => '<button type="button" class="pt-hit" data-id="' + esc(o.id) + '" style="display:block;width:100%;text-align:right;padding:10px;border:0;border-top:1px solid #eee;background:#fff;color:#111">' + esc(o.name) + (o.age ? ' • ' + esc(o.age) : '') + (o.blood ? ' • ' + esc(o.blood) : '') + '</button>').join('');
+    box.style.display = '';
+  });
+  box.addEventListener('click', e => { const b = e.target.closest('.pt-hit'); if (!b) return; box.style.display = 'none'; ptOpen(slug, b.dataset.id); });
+}
+function ptOpen(slug, id) {
+  const m = getObj('patients', id); if (!m) return;
+  const ent = ptEntries(m.name), ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px';
+  ov.innerHTML = '<div dir="rtl" style="background:#fff;color:#111;border-radius:14px;max-width:460px;width:100%;max-height:90vh;overflow:auto;padding:16px"><h3 style="margin-top:0">إكمال بيانات المريض</h3>' +
+    '<label>الاسم<input type="text" id="ptN" readonly></label><label>العمر<input type="text" id="ptA"></label><label>فصيلة الدم<select id="ptB"></select></label>' +
+    '<p class="hint">عدد مرات تسجيل هذا المريض: ' + ent.length + '</p><ul id="ptH" style="padding-right:18px;margin:6px 0"></ul>' +
+    '<div class="actions"><button type="button" class="primary" id="ptUse">✔ استخدام وتعبئة النموذج</button><button type="button" id="ptX">إغلاق</button></div></div>';
+  document.body.appendChild(ov);
+  ov.querySelector('#ptN').value = m.name; ov.querySelector('#ptA').value = m.age || '';
+  const sel = ov.querySelector('#ptB'); ['', ...getList('blood')].forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v || '—'; sel.appendChild(o); }); sel.value = m.blood || '';
+  const ul = ov.querySelector('#ptH');
+  ent.slice(0, 8).forEach(x => { const li = document.createElement('li'), d = REG[x.sl]; li.textContent = d.title + ' • ' + String(x.o[d.datef] || x.o[d.datef2] || x.o.cr || '').slice(0, 16).replace('T', ' ') + (x.o.product ? ' • ' + x.o.product : ''); ul.appendChild(li); });
+  ov.querySelector('#ptX').addEventListener('click', () => ov.remove());
+  ov.querySelector('#ptUse').addEventListener('click', () => {
+    const age = ov.querySelector('#ptA').value.trim(), blood = sel.value;
+    try { updRec('patients', id, { age, blood }); } catch (e) {}
+    const f = $('#f-' + slug); if (f) {
+      f.elements['patient'].value = m.name;
+      if (f.elements['age']) setComboText(slug, 'age', age);
+      if (f.elements['blood']) setComboText(slug, 'blood', blood);
+    }
+    ov.remove(); toast('تم تعبئة بيانات المريض');
+  });
+}
 function buildRegTab(def) {
   const sec = document.getElementById('tab-' + def.slug); if (!sec) return;
   sec.innerHTML = '<h2>' + def.icon + ' ' + esc(def.title) + '</h2>' +
@@ -1569,11 +1665,17 @@ function buildRegTab(def) {
   const form = $('#f-' + def.slug);
   form.addEventListener('submit', e => { e.preventDefault(); saveRegForm(def.slug); });
   ['q-', 'qf-', 'qt-'].forEach(p => $('#' + p + def.slug).addEventListener('input', () => { shown[def.slug] = SHOW_STEP; renderRegList(def.slug); }));
+  form.addEventListener('input', () => applyVis(def.slug)); form.addEventListener('change', () => applyVis(def.slug));
+  ptAttach(def.slug);
   resetRegForm(def.slug);
 }
 function formVals(slug) {
   const f = $('#f-' + slug), o = {};
-  REG[slug].fields.forEach(fd => { const el = f.elements[fd.k]; o[fd.k] = el ? String(el.value || '').trim() : ''; });
+  REG[slug].fields.forEach(fd => {
+    const el = f.elements[fd.k]; let v = el ? String(el.value || '').trim() : '';
+    if (fd.free && el) { const bx = comboBox(el), inp = bx && comboInput(bx); if (inp) v = inp.value.trim(); } // typed text counts even if not picked
+    o[fd.k] = v;
+  });
   return o;
 }
 function setComboText(slug, k, v) {
@@ -1597,14 +1699,19 @@ function resetRegForm(slug) {
   });
   $('#legend-' + slug).textContent = 'تسجيل جديد';
   f.querySelector('.cancel-edit').style.display = 'none';
+  applyVis(slug);
 }
 function saveRegForm(slug) {
   const def = REG[slug], vals = formVals(slug);
   if (editing[slug] ? !can('edit') : !can('add')) { toast('ما عندك صلاحية'); return; }
-  for (const fd of def.fields) if (fd.req && !vals[fd.k]) { toast('املأ حقل «' + fd.l + '»'); return; }
-  if (vals.age !== undefined && vals.age !== '' && !(Number(vals.age) >= 0 && Number(vals.age) <= 130)) { toast('العمر غير صحيح'); return; }
+  if (slug === 'incoming' && !vals.kind) vals.kind = 'باليد';
+  const kindNow = slug === 'incoming' ? vals.kind : '';
+  def.fields.forEach(fd => { if (!fieldVisible(fd, kindNow)) vals[fd.k] = ''; });
+  for (const fd of def.fields) if (fd.req && fieldVisible(fd, kindNow) && !vals[fd.k]) { toast('املأ حقل «' + fd.l + '»'); return; }
+  if (vals.age !== undefined && String(vals.age).length > 40) { toast('حقل العمر طويل'); return; }
   if (vals.units !== undefined && !(Number(vals.units) >= 1 && Number(vals.units) <= 100)) { toast('عدد الوحدات من 1 إلى 100'); return; }
-  def.fields.forEach(fd => { if (fd.t === 'list' && ['product', 'ward', 'destroyReason'].includes(fd.list)) learnValue(fd.list, vals[fd.k]); });
+  def.fields.forEach(fd => { if (learnable(fd)) learnValue(fd.list, vals[fd.k]); });
+  if (['match', 'incoming', 'hall', 'ward'].includes(slug)) ptEnsure(vals);
   if (editing[slug]) { updRec(slug, editing[slug], vals); auditLog('تعديل', def.title + ': ' + (vals.patient || vals.bottle || '')); toast('تم حفظ التعديل'); }
   else { addRec(slug, vals); auditLog('إضافة', def.title + ': ' + (vals.patient || vals.bottle || '')); toast('تم الحفظ'); }
   resetRegForm(slug); renderAll();
@@ -1614,6 +1721,7 @@ function startEdit(slug, id) {
   editing[slug] = id;
   const f = $('#f-' + slug);
   REG[slug].fields.forEach(fd => { if (fd.t === 'list') setComboText(slug, fd.k, o[fd.k]); else if (f.elements[fd.k]) f.elements[fd.k].value = o[fd.k]; });
+  applyVis(slug);
   $('#legend-' + slug).textContent = '✏️ تعديل سجل';
   f.querySelector('.cancel-edit').style.display = '';
   f.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1636,7 +1744,7 @@ function filteredObjs(slug) {
   const q = ($('#q-' + slug) ? $('#q-' + slug).value : '').trim().toLowerCase();
   const from = $('#qf-' + slug) ? $('#qf-' + slug).value : '', to = $('#qt-' + slug) ? $('#qt-' + slug).value : '';
   let list = visibleObjs(slug);
-  if (def.datef && (from || to)) list = list.filter(o => { const d = String(o[def.datef] || '').slice(0, 10); return (!from || d >= from) && (!to || d <= to); });
+  if (def.datef && (from || to)) list = list.filter(o => { const d = String(o[def.datef] || (def.datef2 ? o[def.datef2] : '') || '').slice(0, 10); return (!from || d >= from) && (!to || d <= to); });
   if (q) { const words = q.split(/\s+/); list = list.filter(o => { const t = def.fields.map(fd => o[fd.k]).join(' ').toLowerCase(); return words.every(w => t.includes(w)); }); }
   list.sort((a, b) => (b.cr || '') < (a.cr || '') ? -1 : (b.cr || '') > (a.cr || '') ? 1 : 0);
   return list;
@@ -2204,7 +2312,7 @@ function buildBalanceTab() {
   const sec = $('#tab-balance'); if (!sec) return;
   const os = openShiftInfo();
   sec.innerHTML = '<h2>⚖️ سجل الرصيد اليومي</h2>' +
-    '<p class="hint">الرصيد المتبقي = المدور + المضاف − المصروف + المسترجع. المضاف والمصروف يُحسبان تلقائياً من سجل الوارد وسجل الصالة وسجل الرفات (قناني الدم الكامل والكريات فقط). المدور ينتقل تلقائياً من الشفت السابق. المسترجع تكتبه بيدك.</p>' +
+    '<p class="hint">الرصيد المتبقي = المدور + المضاف − المصروف + المسترجع. المضاف والمصروف يُحسبان تلقائياً من سجل الوارد وسجل الصادر وسجل الردهات (قناني الدم الكامل والكريات فقط). المدور ينتقل تلقائياً من الشفت السابق. المسترجع تكتبه بيدك.</p>' +
     '<div class="io-box"><div class="filters"><label>التاريخ <input type="date" id="balDate" value="' + os.date + '"></label>' +
     '<label>الشفت <select id="balShift"><option value="الأول">الأول</option><option value="الثاني">الثاني</option></select></label></div>' +
     '<p id="balInfo" class="hint"></p><div id="balTable"></div>' +
@@ -2415,7 +2523,7 @@ function ioFill() {
 function ioList() {
   const slug = $('#ioReg').value, def = REG[slug], from = $('#ioFrom').value, to = $('#ioTo').value;
   let l = visibleObjs(slug);
-  if (def.datef && (from || to)) l = l.filter(o => { const d = String(o[def.datef] || '').slice(0, 10); return (!from || d >= from) && (!to || d <= to); });
+  if (def.datef && (from || to)) l = l.filter(o => { const d = String(o[def.datef] || (def.datef2 ? o[def.datef2] : '') || '').slice(0, 10); return (!from || d >= from) && (!to || d <= to); });
   return l.sort((a, b) => (a.cr || '') < (b.cr || '') ? -1 : 1);
 }
 function regRows(slug, list) {
@@ -2497,7 +2605,7 @@ $('#doImport').addEventListener('click', () => {
   if (!can('import')) { toast('ما عندك صلاحية الاستيراد'); return; }
   if (!pendingImport) return;
   const { slug, good } = pendingImport;
-  good.forEach(v => { REG[slug].fields.forEach(fd => { if (fd.t === 'list' && ['product', 'ward', 'destroyReason'].includes(fd.list)) learnValue(fd.list, v[fd.k]); }); addRec(slug, v); });
+  good.forEach(v => { REG[slug].fields.forEach(fd => { if (learnable(fd)) learnValue(fd.list, v[fd.k]); }); if (['match', 'incoming', 'hall', 'ward'].includes(slug)) ptEnsure(v); addRec(slug, v); });
   auditLog('استيراد', REG[slug].title + ': ' + good.length);
   $('#importResult').textContent = 'تم استيراد ' + good.length + ' سجل إلى ' + REG[slug].title + '. اضغط «مزامنة» لرفعها.';
   pendingImport = null; $('#doImport').disabled = true; $('#importFile').value = ''; $('#importPreview').textContent = '';
@@ -2668,7 +2776,7 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
   }
   function val(def, o, k) {
     if (k === '_bank') return o.bank; if (k === '_by') return o.by;
-    if (k === '_month') return String(o[def.datef] || '').slice(0, 7); if (k === '_day') return String(o[def.datef] || '').slice(0, 10);
+    if (k === '_month') return String(o[def.datef] || (def.datef2 ? o[def.datef2] : '') || '').slice(0, 7); if (k === '_day') return String(o[def.datef] || (def.datef2 ? o[def.datef2] : '') || '').slice(0, 10);
     return String(o[k] || '').replace('T', ' ');
   }
   sec.innerHTML = '<h2>📊 استعلام مخصص</h2><p class="hint">اختر السجل والفترة وشروطاً اختيارية، ثم التجميع حسب حقل (وحقل ثاني للجدول المتقاطع).</p>' +
@@ -2695,7 +2803,7 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
   function run() {
     const s = state(), def = REG[s.reg];
     let l = visibleObjs(s.reg);
-    if (def.datef && (s.from || s.to)) l = l.filter(o => { const d = String(o[def.datef] || '').slice(0, 10); return (!s.from || d >= s.from) && (!s.to || d <= s.to); });
+    if (def.datef && (s.from || s.to)) l = l.filter(o => { const d = String(o[def.datef] || (def.datef2 ? o[def.datef2] : '') || '').slice(0, 10); return (!s.from || d >= s.from) && (!s.to || d <= s.to); });
     s.conds.filter(c => c.f).forEach(c => {
       const v = c.v.trim().toLowerCase();
       l = l.filter(o => { const x = val(def, o, c.f).toLowerCase(); return c.o === 'has' ? x.includes(v) : c.o === 'eq' ? x === v : c.o === 'ne' ? x !== v : c.o === 'empty' ? x === '' : x !== ''; });
@@ -2774,7 +2882,7 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
   const scope = bank => o => !bank || o.bank === bank;
   function classFigs(bank, m) {
     const f = { recv: {}, given: {}, destroyed: {} }, add = (t, c, n) => { f[t][c] = (f[t][c] || 0) + n; };
-    recObjs('incoming').filter(scope(bank)).forEach(o => { if (inM(o.recvAt, m)) add('recv', pclass(o.product), 1); });
+    recObjs('incoming').filter(scope(bank)).forEach(o => { if (o.kind !== 'بوصل' && inM(o.recvAt, m)) add('recv', pclass(o.product), 1); });
     recObjs('hall').filter(scope(bank)).forEach(o => { if (inM(o.date, m)) add('given', pclass(o.product), num(o.units)); });
     recObjs('ward').filter(scope(bank)).forEach(o => { if (inM(o.at, m)) add('given', pclass(o.product), 1); });
     recObjs('destroy').filter(scope(bank)).forEach(o => { if (inM(o.destroyDate, m)) add('destroyed', pclass(o.product), 1); });
@@ -2994,7 +3102,7 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
         '<div style="margin:6px 0">' + (u.active ? '✅ مفعّل' : '⏳ بانتظار الموافقة') + '</div>' +
         '<label style="display:block;margin:6px 0">الدور <select class="uRole" style="width:100%;padding:8px"' + ((!meAdmin || u.uid === me.uid) ? ' disabled' : '') + '><option value="entry"' + (u.role !== 'admin' ? ' selected' : '') + '>مدخل (قراءة وكتابة)</option><option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>مدير</option></select></label>' +
         (u.role === 'admin' ? '<div class="hint">المدير يملك كل الصلاحيات.</div>' : '<div class="uPerms" style="margin:6px 0;line-height:2"><button type="button" class="uViewOnly">👁️ عرض فقط</button>' + PL.map(x => { const k = x[0]; const have = u.perms == null ? (DEF[u.role] || []).includes(k) : u.perms.split(',').includes(k); return '<label style="display:block"><input type="checkbox" class="uPerm" data-p="' + k + '"' + (have ? ' checked' : '') + ((k === 'users' && !meAdmin) ? ' disabled' : '') + '> ' + x[1] + '</label>'; }).join('') + '</div>') +
-        '<div class="actions"><button class="uSave primary" data-act="' + (u.active ? 'off' : 'on') + '">' + (u.active ? 'تعطيل الحساب' : 'موافقة وتفعيل') + '</button> <button class="uRoleSave">حفظ الصلاحيات</button></div></div>').join('');
+        '<div class="actions"><button class="uSave primary" data-act="' + (u.active ? 'off' : 'on') + '">' + (u.active ? 'تعطيل الحساب' : 'موافقة وتفعيل') + '</button> <button class="uRoleSave">حفظ الصلاحيات</button>' + (meAdmin && u.uid !== me.uid ? ' <button class="uDel" style="color:#b91c1c">🗑️ حذف المستخدم</button>' : '') + '</div></div>').join('');
       const bv = $('#btnViewersToEntry');
       if (bv) bv.addEventListener('click', async () => { try { for (const u of viewers) await window.FB.setUser(u.uid, u.active, 'entry', 'add,edit,balance,lists,monthly,query,import,export'); } catch (e) { alert('تعذّر الحفظ: ' + (e.message || '')); } renderUsers(); });
     } catch (e) { box.textContent = 'تعذّر تحميل المستخدمين: ' + (e.message || ''); }
@@ -3030,6 +3138,13 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
         const turnOn = ev.target.dataset.act === 'on';
         if (!turnOn && uid === st.uid) { alert('لا يمكنك تعطيل حسابك'); return; }
         await window.FB.setUser(uid, turnOn, role, perms);
+      } else if (ev.target.classList.contains('uDel')) {
+        if (st.role !== 'admin') { alert('الحذف للمدير فقط'); return; }
+        if (uid === st.uid) { alert('لا يمكنك حذف حسابك'); return; }
+        if (!confirm('حذف هذا المستخدم؟ يتوقف دخوله فوراً وتبقى سجلاته في سجل التدقيق.')) return;
+        const nm = (tr.querySelector('div') || {}).textContent || uid;
+        await window.FB.removeUser(uid);
+        auditLog('حذف مستخدم', nm);
       } else if (ev.target.classList.contains('uRoleSave')) {
         const active = tr.dataset.active === '1';
         if (uid === st.uid && role !== 'admin') { alert('لا يمكنك إزالة دور المدير عن نفسك'); return; }
