@@ -307,7 +307,7 @@ body.np-balance .bal-write{display:none}
   <button class="tab" data-tab="lists">📋 القوائم</button>
 </nav>
 <main>
-<div class="bankbar"><label>🏦 عرض بيانات: <select id="bankSel"></select></label></div>
+<div class="bankbar"><label>🏦 عرض البيانات: <select id="bankSel"></select></label></div>
   <section id="tab-dashboard" class="panel active"><h2>🏠 لوحة التحكم</h2><div id="dashBox"></div></section>
   <section id="tab-search" class="panel"><h2>🔎 بحث في كل السجلات</h2><input type="search" id="gsQ" placeholder="اكتب اسم المريض أو رقم القنينة أو رقم الوصل…" autocomplete="off"><p class="hint" id="gsStat"></p><div id="gsOut"></div></section>
   <section id="tab-match" class="panel"></section>
@@ -442,15 +442,21 @@ body.np-balance .bal-write{display:none}
   <dialog id="institutionDialog">
     <h2>🏥 بيانات المؤسسة</h2>
     <p class="hint" style="font-size:13.5px;line-height:1.8;color:#44403c">قبل البدء، أدخل بيانات مؤسستك — ستظهر في أعلى التطبيق تحت «وزارة الصحة»، وتُحفظ تلقائياً مع كل سجل لتتميز بيانات كل مصرف عن الآخر. يمكنك تغييرها لاحقاً من زر «تغيير المؤسسة».</p>
-    <label>دائرة الصحة *
-      <span class="combo">
-        <input type="text" class="combo-input" id="instDirectorate" list="dl-directorate" autocomplete="off" placeholder="مثال: دائرة صحة بغداد">
+    <label>الدائرة *
+      <span class="combo" data-list="directorate" data-all-value="" data-all-label="اختر الدائرة">
+        <input type="hidden" id="instDirectorate"><input type="text" class="combo-input" id="instDirectorateInput" autocomplete="off" placeholder="اختر الدائرة">
         <div class="combo-panel"></div>
       </span>
     </label>
-    <label>اسم المصرف الفرعي / المستشفى *
-      <span class="combo">
-        <input type="text" class="combo-input" id="instBloodBank" list="dl-bloodBankName" autocomplete="off" placeholder="مثال: مستشفى الفلوجة العام">
+    <label>المستشفى *
+      <span class="combo" data-list="bloodBankName" data-all-value="" data-all-label="اختر المستشفى">
+        <input type="hidden" id="instBloodBank"><input type="text" class="combo-input" id="instBloodBankInput" autocomplete="off" placeholder="اختر المستشفى">
+        <div class="combo-panel"></div>
+      </span>
+    </label>
+    <label>المركز
+      <span class="combo" data-list="center" data-all-value="" data-all-label="اختر المركز">
+        <input type="hidden" id="instCenter"><input type="text" class="combo-input" id="instCenterInput" autocomplete="off" placeholder="اختر المركز (اختياري)">
         <div class="combo-panel"></div>
       </span>
     </label>
@@ -464,7 +470,7 @@ body.np-balance .bal-write{display:none}
 <div id="toast"></div>
 <script>
 // Firebase project: masraf-dam
-window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDomain: 'masraf-dam.firebaseapp.com', projectId: 'masraf-dam', storageBucket: 'masraf-dam.firebasestorage.app', messagingSenderId: '755782773766', appId: '1:755782773766:web:d463e7beef75e7f62f2787' };
+window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDomain: 'masraf-dam.firebaseapp.com', projectId: 'masraf-dam', storageBucket: 'masraf-dam.firebasestorage.app', databaseURL: 'https://masraf-dam-default-rtdb.firebaseio.com', messagingSenderId: '755782773766', appId: '1:755782773766:web:d463e7beef75e7f62f2787' };
 
 </script>
 <script>
@@ -544,7 +550,34 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
 
   // tiny documents: meta/tick (any staff bumps it after an upload; others poll it) and config/version (admin publishes the approved build)
   async function tickGet() { try { const r = await fs('GET', '/meta/tick'); return (r.fields && r.fields.t && r.fields.t.stringValue) || ''; } catch (e) { if (e.status === 404 || e.status === 403) return ''; throw e; } }
-  async function tickBump() { const v = Date.now() + '-' + Math.random().toString(36).slice(2, 8); await fs('PATCH', '/meta/tick', { fields: { t: { stringValue: v } } }, 'updateMask.fieldPaths=t'); return v; }
+  async function tickBump() { const v = Date.now() + '-' + Math.random().toString(36).slice(2, 8); await fs('PATCH', '/meta/tick', { fields: { t: { stringValue: v } } }, 'updateMask.fieldPaths=t'); rtdbPut(v).catch(() => {}); return v; }
+  // Realtime Database: one tiny node (tick) streamed to every open device. Empty databaseURL = off (polling only).
+  const dbUrl = () => String(CFG().databaseURL || '').replace(/\/+$/, '');
+  async function rtdbPut(v) {
+    if (!dbUrl()) return false;
+    const t = await refreshIfNeeded();
+    await jfetch(dbUrl() + '/tick.json?auth=' + encodeURIComponent(t), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: v }) });
+    return true;
+  }
+  let rtES = null, rtTimer = null, rtRetry = 0, rtOn = null, rtState = null, rtWanted = false, rtRefreshT = null;
+  function rtClose() { try { if (rtES) rtES.close(); } catch (e) {} rtES = null; clearTimeout(rtTimer); clearTimeout(rtRefreshT); if (rtState) rtState(false); }
+  async function rtOpen() {
+    rtClose();
+    if (!rtWanted || !dbUrl() || typeof EventSource === 'undefined' || !session) return;
+    let tok; try { tok = await refreshIfNeeded(); } catch (e) { return rtLater(); }
+    if (!rtWanted) return;
+    const es = new EventSource(dbUrl() + '/tick.json?auth=' + encodeURIComponent(tok)); rtES = es;
+    const data = ev => { try { return JSON.parse(ev.data); } catch (e) { return null; } };
+    const got = ev => { const d = data(ev); if (!d) return; rtRetry = 0; if (rtState) rtState(true); const v = d.data; const t = v && typeof v === 'object' ? (v.t || '') : (d.path === '/t' ? v : ''); if (t && rtOn) rtOn(String(t)); };
+    es.addEventListener('put', got); es.addEventListener('patch', got);
+    es.addEventListener('auth_revoked', () => rtLater(1000)); es.addEventListener('cancel', () => rtLater());
+    es.onerror = () => { if (es.readyState === 2 || true) rtLater(); };
+    rtRefreshT = setTimeout(() => { if (rtWanted) rtOpen(); }, 50 * 60000);
+  }
+  function rtLater(ms) { if (rtState) rtState(false); try { if (rtES) rtES.close(); } catch (e) {} rtES = null; clearTimeout(rtTimer); if (!rtWanted) return; rtRetry = Math.min(rtRetry + 1, 6); rtTimer = setTimeout(rtOpen, ms || Math.min(60000, 2000 * Math.pow(2, rtRetry))); }
+  function rtdbStart(onTick, onState) { rtOn = onTick; rtState = onState; rtWanted = true; if (!rtES) rtOpen(); }
+  function rtdbStop() { rtWanted = false; rtClose(); }
+  const rtdbEnabled = () => !!dbUrl();
   async function verGet() { try { const r = await fs('GET', '/config/version'); return (r.fields && r.fields.build && r.fields.build.stringValue) || ''; } catch (e) { if (e.status === 404 || e.status === 403) return ''; throw e; } }
   async function verSet(b) { await fs('PATCH', '/config/version', { fields: { build: { stringValue: String(b) }, at: { stringValue: new Date().toISOString() } } }, 'updateMask.fieldPaths=build&updateMask.fieldPaths=at'); }
   const USER_DOMAIN = '@bloodbanks.local';
@@ -964,7 +997,7 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
     catch (e) { return { status: 'error', code: e.code || 'error', message: e.message || 'خطأ' }; }
   }
 
-  root.FB = { configured, state, signIn, signUp, createStaff, changePassword, refreshProfile, listUsers, setUser, removeUser, tickGet, tickBump, verGet, verSet, getInvite, setInvite, signOut, call, has: m => !!methods[m], forceNext, resetCache, dropSmall: sl => { delete small[sl]; }, stats, _listRows: listAll };
+  root.FB = { configured, state, signIn, signUp, createStaff, changePassword, refreshProfile, listUsers, setUser, removeUser, tickGet, tickBump, rtdbStart, rtdbStop, rtdbEnabled, verGet, verSet, getInvite, setInvite, signOut, call, has: m => !!methods[m], forceNext, resetCache, dropSmall: sl => { delete small[sl]; }, stats, _listRows: listAll };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 
@@ -973,7 +1006,7 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
 // Sub blood banks (المصارف الفرعية): local-first registers, synced to Firestore.
 // Records: [id, mod, cr, by, bank, ...fields]. See REGS below.
 const APP_VERSION = '1.0';
-const BUILD_ID = '2026-12-08.1500';
+const BUILD_ID = '2026-12-08.1830';
 const PFX = 'subBanks.';
 window.ACCESS_REQUEST_URL = '';
 const $ = s => document.querySelector(s);
@@ -1021,14 +1054,14 @@ const DEFAULT_LISTS = {
   destroyReason: DESTROY_REASON_DEFAULTS.slice(),
   ward: [],
   receiver: [],
-  age: [], bottle: [], receiptNo: [], formNo: [], result: [], examiner: [], organizer: [],
+  units: ['1','2','3','4','5','6','7','8','9','10'], result: ['متطابق', 'غير متطابق'], examiner: [], organizer: [], center: [],
   incomingKind: ['باليد', 'بوصل'],
   directorate: [],
   bloodBankName: [],
 };
 const LIST_TITLES = {
   blood: 'فصيلة الدم', product: 'نوع المنتج الدموي', shift: 'الشفت', destroyReason: 'سبب الإتلاف',
-  ward: 'الردهات (الرده)', receiver: 'أسماء المستلمين', age: 'الأعمار', bottle: 'أرقام القناني', receiptNo: 'أرقام الوصل', formNo: 'أرقام استمارة التجهيز', result: 'نتائج المطابقة', examiner: 'أسماء الفاحصين', organizer: 'أسماء منظمي الاستمارة', incomingKind: 'نوع الوارد', directorate: 'دوائر الصحة', bloodBankName: 'المصارف الفرعية / المستشفيات',
+  ward: 'الردهات (الرده)', receiver: 'أسماء المستلمين', units: 'عدد الوحدات', center: 'المراكز', result: 'نتائج المطابقة', examiner: 'أسماء الفاحصين', organizer: 'أسماء منظمي الاستمارة', incomingKind: 'نوع الوارد', directorate: 'دوائر الصحة', bloodBankName: 'المصارف الفرعية / المستشفيات',
 };
 const LIST_HEADER_TO_KEY = {}; Object.keys(LIST_TITLES).forEach(k => { LIST_HEADER_TO_KEY[LIST_TITLES[k]] = k; });
 function emptyLists() { const o = {}; Object.keys(DEFAULT_LISTS).forEach(k => { o[k] = []; }); return o; }
@@ -1048,6 +1081,7 @@ function saveCustomLists(custom) {
 function getList(key) { const custom = loadCustomLists(); return [...DEFAULT_LISTS[key], ...(custom[key] || [])]; }
 // a value typed into a list-backed field is remembered in the lists
 function learnValue(key, v) {
+  return; // lists change only in the lists tab
   v = String(v || '').trim();
   if (!v || !DEFAULT_LISTS[key] || getList(key).includes(v)) return;
   const c = loadCustomLists(); c[key].push(v); saveCustomLists(c);
@@ -1151,7 +1185,7 @@ function renderListsUI() {
     return '<div class="io-box"><h3>' + esc(LIST_TITLES[key]) + '</h3><div class="list-chips">' + chips + '</div>' +
       '<div class="list-add"><input type="text" id="listAdd-' + key + '" placeholder="قيمة جديدة…" autocomplete="off">' +
       '<button type="button" class="primary" data-add-list="' + key + '">➕ إضافة</button></div>' +
-      '<p class="hint">القيم الافتراضية (بعلامة •) لا يمكن حذفها. القيم التي تضيفها تظهر في كل القوائم المنسدلة فوراً، وتُزامَن مع قاعدة البيانات المشتركة عند المزامنة.</p></div>';
+      '<p class="hint">القيم الافتراضية (بعلامة •) لا يمكن حذفها. القوائم المنسدلة اختيار فقط، وهذه هي الطريقة الوحيدة لإضافة قيمة. القيم التي تضيفها تظهر في القوائم المنسدلة فوراً، وتُزامَن مع قاعدة البيانات المشتركة عند المزامنة.</p></div>';
   }).join('');
   if (note) note.textContent = syncSignedIn() ? '' : 'القوائم محفوظة على هذا الجهاز فقط إلى أن تسجّل الدخول وتزامن.';
 }
@@ -1167,8 +1201,8 @@ const INSTITUTION_KEY = 'subBanks.institution.v1';
 const INST_OWNER_KEY = 'subBanks.institution.owner.v1';
 function instUid() { try { return (window.FB && window.FB.state().uid) || ''; } catch (e) { return ''; } }
 function instParse(raw) {
-  try { const v = JSON.parse(raw) || {}; return { healthDirectorate: String(v.healthDirectorate || '').trim(), bloodBank: String(v.bloodBank || '').trim() }; }
-  catch (e) { return { healthDirectorate: '', bloodBank: '' }; }
+  try { const v = JSON.parse(raw) || {}; return { healthDirectorate: String(v.healthDirectorate || '').trim(), bloodBank: String(v.bloodBank || '').trim(), center: String(v.center || '').trim() }; }
+  catch (e) { return { healthDirectorate: '', bloodBank: '', center: '' }; }
 }
 function loadInstitution() {
   const uid = instUid();
@@ -1180,7 +1214,7 @@ function loadInstitution() {
       const dev = instParse(localStorage.getItem(INSTITUTION_KEY));
       if (dev.healthDirectorate && dev.bloodBank) { localStorage.setItem(INSTITUTION_KEY + '.' + uid, JSON.stringify(dev)); localStorage.setItem(INST_OWNER_KEY, uid); return dev; }
     }
-    return { healthDirectorate: '', bloodBank: '' };
+    return { healthDirectorate: '', bloodBank: '', center: '' };
   }
   return instParse(localStorage.getItem(INSTITUTION_KEY));
 }
@@ -1188,6 +1222,7 @@ function saveInstitution(inst) {
   const val = JSON.stringify({
     healthDirectorate: String(inst.healthDirectorate || '').trim(),
     bloodBank: String(inst.bloodBank || '').trim(),
+    center: String(inst.center || '').trim(),
   });
   const uid = instUid();
   if (uid) { localStorage.setItem(INSTITUTION_KEY + '.' + uid, val); if (!localStorage.getItem(INST_OWNER_KEY)) localStorage.setItem(INST_OWNER_KEY, uid); }
@@ -1201,11 +1236,11 @@ function renderInstitution() {
   const inst = loadInstitution();
   const dEl = $('#headerDirectorate'), bEl = $('#headerBloodBank');
   if (dEl) dEl.textContent = 'دائرة الصحة: ' + (inst.healthDirectorate || '—');
-  if (bEl) bEl.textContent = 'المصرف الفرعي: ' + (inst.bloodBank || '—');
+  if (bEl) bEl.textContent = 'المصرف الفرعي: ' + (inst.bloodBank || '—') + (inst.center ? ' • المركز: ' + inst.center : '');
   const fi = $('#formInstitution');
   if (fi) {
     fi.innerHTML = (inst.healthDirectorate || inst.bloodBank)
-      ? '🏥 <b>المؤسسة:</b> ' + esc(inst.healthDirectorate || '—') + ' — ' + esc(inst.bloodBank || '—')
+      ? '🏥 <b>المؤسسة:</b> ' + esc(inst.healthDirectorate || '—') + ' — ' + esc(inst.bloodBank || '—') + (inst.center ? ' — ' + esc(inst.center) : '')
       : '';
   }
 }
@@ -1216,23 +1251,26 @@ function openInstitutionDialog(required) {
   if (!dlg) return;
   const inst = loadInstitution();
   const d = $('#instDirectorate'), b = $('#instBloodBank');
-  if (d) d.value = inst.healthDirectorate;
-  if (b) b.value = inst.bloodBank;
-  renderInstitutionCombos();
+  const c = $('#instCenter');
+  renderChoiceControls();
+  [[d, inst.healthDirectorate], [b, inst.bloodBank], [c, inst.center]].forEach(x => { if (x[0]) { x[0].value = x[1]; const i2 = document.getElementById(x[0].id + 'Input'); if (i2) i2.value = x[1]; } });
   const err = $('#instError'); if (err) err.textContent = '';
   const cancel = $('#btnCancelInstitution'); if (cancel) cancel.style.display = required ? 'none' : '';
   if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
 }
 function saveInstitutionFromDialog() {
-  const d = ($('#instDirectorate') ? $('#instDirectorate').value : '').trim();
-  const b = ($('#instBloodBank') ? $('#instBloodBank').value : '').trim();
-  const err = $('#instError');
+  const g = id => ($(id) ? $(id).value : '').trim();
+  const d = g('#instDirectorate'), b = g('#instBloodBank'), c = g('#instCenter');
+  const err = $('#instError'), cur = loadInstitution();
+  const typedBad = [['#instDirectorate', d], ['#instBloodBank', b], ['#instCenter', c]].some(x => { const i2 = $(x[0] + 'Input'); return i2 && i2.value.trim() !== x[1]; });
+  if (typedBad) { if (err) err.textContent = 'اختر من القائمة فقط. إن لم تجد القيمة، اطلب من المدير إضافتها في تبويب القوائم.'; return false; }
   if (!d || !b) {
-    if (err) err.textContent = 'املأ الحقلين معاً: دائرة الصحة واسم المصرف أو المركز.';
+    if (err) err.textContent = 'اختر دائرة الصحة والمستشفى من القوائم.';
     return false;
   }
-  saveInstitution({ healthDirectorate: d, bloodBank: b });
-  learnValue('directorate', d); learnValue('bloodBankName', b);
+  const okIn = (k, v, curV) => !v || v === curV || getList(k).includes(v);
+  if (!okIn('directorate', d, cur.healthDirectorate) || !okIn('bloodBankName', b, cur.bloodBank) || !okIn('center', c, cur.center)) { if (err) err.textContent = 'القيمة غير موجودة في القائمة، اطلب من المدير إضافتها.'; return false; }
+  saveInstitution({ healthDirectorate: d, bloodBank: b, center: c });
   // remember used institutions so the dialog offers them as history options
   try {
     const h = loadInstHistory();
@@ -1264,8 +1302,9 @@ function renderInstitutionCombos() {
   fill('instDirectorate', h.directorates);
   fill('instBloodBank', h.bloodBanks);
 }
+function instListsReady() { return getList('directorate').length > 0 && getList('bloodBankName').length > 0; }
 function ensureInstitutionSetup() {
-  if (!institutionComplete()) openInstitutionDialog(true);
+  if (!institutionComplete() && instListsReady()) openInstitutionDialog(true);
 }
 
 
@@ -1326,7 +1365,7 @@ function filterCombo(box) {
   const key = comboAddKind(box);
   const exists = q && comboOptions(box).some(v => v === q);
   let addBtn = panel.querySelector('.combo-add');
-  if (key && q && !exists && (key !== 'list' || can('lists'))) {
+  if (false && key && q && !exists) {
     if (!addBtn) { addBtn = document.createElement('button'); addBtn.type = 'button'; addBtn.className = 'combo-add'; panel.appendChild(addBtn); }
     addBtn.dataset.value = q;
     addBtn.textContent = '➕ إضافة «' + q + '» إلى القائمة';
@@ -1336,6 +1375,7 @@ function filterCombo(box) {
 function syncComboText(box) {
   const hidden = comboHidden(box); const inp = comboInput(box); if (!hidden || !inp) return;
   const v = hidden.value;
+  if (document.activeElement === inp) return;
   if (box.dataset.all !== undefined && String(v) === String(box.dataset.all)) { inp.value = box.dataset.allLabel || ''; return; }
   inp.value = v;
 }
@@ -1352,6 +1392,22 @@ function selectComboValue(box, value, label) {
   const panel = comboPanel(box);
   if (panel) panel.querySelectorAll('.combo-opt').forEach(b => b.classList.toggle('selected', b.dataset.comboValue === value));
   closeCombo(box);
+  try { focusNextFrom(inp || hidden); } catch (e) {}
+}
+// after a pick (or Enter in a typing field) jump to the next field of the form; a list field opens its list
+function focusNextFrom(el) {
+  if (!el) return;
+  const form = el.closest ? el.closest('form[id^="f-"]') : null; if (!form) return;
+  const cand = [...form.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([disabled]), textarea, select')].filter(x => {
+    const lab = x.closest('label'); if (lab && lab.style.display === 'none') return false; return x.offsetParent !== null || x === el; });
+  const i = cand.indexOf(el); if (i < 0) return;
+  const nx = cand[i + 1];
+  if (!nx) { try { el.blur(); } catch (e) {} return; }
+  setTimeout(() => {
+    try { nx.focus({ preventScroll: true }); } catch (e) { nx.focus(); }
+    try { nx.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    if (nx.classList && nx.classList.contains('combo-input')) { try { openCombo(comboBox(nx)); } catch (e) {} }
+  }, 60);
 }
 function addComboValue(box, value) {
   const kind = comboAddKind(box);
@@ -1427,7 +1483,11 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeAllCombos(); return; }
   if (e.key !== 'Enter') return;
   const inp = e.target && e.target.closest ? e.target.closest('.combo-input') : null;
-  if (!inp) return;
+  if (!inp) {
+    const t = e.target;
+    if (t && t.tagName === 'INPUT' && t.type !== 'hidden' && t.type !== 'search' && t.closest && t.closest('form[id^="f-"]')) { e.preventDefault(); focusNextFrom(t); }
+    return;
+  }
   e.preventDefault(); // Enter in a combo picks an option, never submits the form
   const box = comboBox(inp);
   const panel = comboPanel(box);
@@ -1435,7 +1495,6 @@ document.addEventListener('keydown', e => {
   const visible = [...panel.querySelectorAll('button:not(.combo-add)')].filter(b => b.style.display !== 'none');
   const addBtn = panel.querySelector('.combo-add');
   if (visible.length === 1) { visible[0].click(); return; }
-  if (addBtn && addBtn.style.display !== 'none') { addBtn.click(); return; }
   if (visible.length) visible[0].click();
 });
 
@@ -1473,8 +1532,8 @@ const REGS = [
     all: [F('patient', 'اسم المريض', 'text'), F('age', 'عمر المريض', 'text'), F('blood', 'فصيلة الدم', 'list'), F('file', 'رقم الطبلة', 'text'), F('examiner', 'اسم الفاحص', 'text'), F('date', 'تاريخ الفحص', 'date'), F('receiver', 'اسم المستلم المخوّل', 'text'), F('notes', 'الملاحظات', 'textarea'),
       F('bottle', 'رقم القنينة', 'text'), F('expDate', 'تاريخ انتهاء الصلاحية', 'date'), F('result', 'نتيجة المطابقة', 'text'), F('receiptAt', 'تاريخ ووقت الاستلام', 'datetime')],
     fields: [
-    F('patient', 'اسم المريض', 'text', { req: 1 }), L('age', 'عمر المريض', 'age'), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }),
-    L('bottle', 'رقم القنينة', 'bottle'), F('expDate', 'تاريخ انتهاء الصلاحية', 'date'), L('result', 'نتيجة المطابقة', 'result'),
+    F('patient', 'اسم المريض', 'text', { req: 1 }), F('age', 'عمر المريض', 'text'), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }),
+    F('bottle', 'رقم القنينة', 'text'), F('expDate', 'تاريخ انتهاء الصلاحية', 'date'), L('result', 'نتيجة المطابقة', 'result'),
     L('examiner', 'اسم الفاحص', 'examiner'), F('date', 'تاريخ الفحص', 'date', { req: 1 }),
     L('receiver', 'اسم المستلم المخوّل', 'receiver'), F('receiptAt', 'تاريخ ووقت الاستلام', 'datetime')] },
   { slug: 'incoming', title: 'سجل الوارد', icon: '📥', datef: 'recvAt', datef2: 'receiptDate',
@@ -1482,17 +1541,17 @@ const REGS = [
       F('kind', 'نوع الوارد', 'list'), F('receiptNo', 'رقم الوصل', 'text'), F('receiptDate', 'التاريخ', 'date'), F('bottle', 'رقم القنينة', 'text'), F('receiver', 'اسم المستلم', 'text')],
     fields: [
     F('patient', 'اسم المريض', 'text', { req: 1 }), F('kind', 'نوع الوارد', 'list', { list: 'incomingKind', req: 1, def: 'باليد' }),
-    L('receiptNo', 'رقم الوصل', 'receiptNo', { req: 1 }), F('receiptDate', 'التاريخ', 'date', { req: 1 }),
-    L('age', 'عمر المريض', 'age', { h: 1 }), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1, h: 1 }), L('bottle', 'رقم القنينة', 'bottle', { h: 1 }),
+    F('receiptNo', 'رقم الوصل', 'text', { req: 1 }), F('receiptDate', 'التاريخ', 'date', { req: 1 }),
+    F('age', 'عمر المريض', 'text', { h: 1 }), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1, h: 1 }), F('bottle', 'رقم القنينة', 'text', { h: 1 }),
     F('product', 'نوع المنتج الدموي', 'list', { list: 'product', req: 1, h: 1 }), F('drawDate', 'تاريخ السحب', 'date', { h: 1 }), F('expDate', 'تاريخ النفاد', 'date', { h: 1 }),
     L('receiver', 'اسم المستلم', 'receiver', { h: 1 }),
     F('recvAt', 'تاريخ ووقت الاستلام', 'datetime', { req: 1, h: 1 }), F('shift', 'الشفت', 'list', { list: 'shift', req: 1, h: 1 })] },
   { slug: 'hall', title: 'سجل الصادر', icon: '🏥', datef: 'date',
     all: [F('patient', 'اسم المريض', 'text'), F('age', 'عمر المريض', 'text'), F('file', 'رقم الطبلة', 'text'), F('blood', 'فصيلة الدم', 'list'), F('product', 'نوع المنتج المطلوب', 'list'), F('units', 'عدد الوحدات', 'number'), F('organizer', 'اسم منظم الاستمارة', 'text'), F('date', 'التاريخ', 'date'), F('shift', 'الشفت', 'list'), F('formNo', 'رقم استمارة التجهيز', 'text')],
     fields: [
-    F('patient', 'اسم المريض', 'text', { req: 1 }), L('age', 'عمر المريض', 'age'), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }),
-    F('product', 'نوع المنتج المطلوب', 'list', { list: 'product', req: 1 }), F('units', 'عدد الوحدات', 'number', { req: 1, def: '1' }),
-    L('formNo', 'رقم استمارة التجهيز', 'formNo'),
+    F('patient', 'اسم المريض', 'text', { req: 1 }), F('age', 'عمر المريض', 'text'), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }),
+    F('product', 'نوع المنتج المطلوب', 'list', { list: 'product', req: 1 }), F('units', 'عدد الوحدات', 'list', { list: 'units', req: 1, def: '1' }),
+    F('formNo', 'رقم استمارة التجهيز', 'text'),
     L('organizer', 'اسم منظم الاستمارة', 'organizer'), F('date', 'التاريخ', 'date', { req: 1 }), F('shift', 'الشفت', 'list', { list: 'shift', req: 1 })] },
   { slug: 'balance', title: 'سجل الرصيد اليومي', icon: '⚖️', datef: 'date', hidden: true, fields: [
     F('date', 'التاريخ', 'date'), F('shift', 'الشفت'), F('blood', 'فصيلة الدم'), F('carried', 'الرصيد المدور', 'number'), F('added', 'الدم المضاف', 'number'),
@@ -1505,7 +1564,7 @@ const REGS = [
     F('drawDate', 'تاريخ السحب', 'date'), F('expDate', 'تاريخ النفاد', 'date'), F('reason', 'سبب الإتلاف', 'list', { list: 'destroyReason', req: 1 }),
     F('destroyDate', 'تاريخ الإتلاف', 'date', { req: 1 }), F('shift', 'الشفت', 'list', { list: 'shift', req: 1 })] },
   { slug: 'ward', title: 'سجل إعطاء الدم داخل الردهات', icon: '🛏️', datef: 'at', fields: [
-    F('patient', 'اسم المريض', 'text', { req: 1 }), L('age', 'العمر', 'age'), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }),
+    F('patient', 'اسم المريض', 'text', { req: 1 }), F('age', 'العمر', 'text'), F('blood', 'فصيلة الدم', 'list', { list: 'blood', req: 1 }),
     F('ward', 'الرده', 'list', { list: 'ward', req: 1 }), F('product', 'نوع المنتج', 'list', { list: 'product', req: 1 }),
     L('receiver', 'اسم المستلم', 'receiver'), F('at', 'التاريخ والوقت', 'datetime', { req: 1 }), F('shift', 'الشفت', 'list', { list: 'shift', req: 1 })] },
   { slug: 'monthly', title: 'خانات التقارير الشهرية', icon: '📅', datef: '', hidden: true, fields: [
@@ -1537,7 +1596,7 @@ function getObj(slug, id) { const r = rload(slug).find(x => x.id === id && !x.d)
 let autoSyncTimer = null;
 function scheduleAutoSync() {
   clearTimeout(autoSyncTimer);
-  autoSyncTimer = setTimeout(() => { if (syncSignedIn() && navigator.onLine !== false) doSync(true).catch(() => {}); }, 4000);
+  autoSyncTimer = setTimeout(() => { if (syncSignedIn() && navigator.onLine !== false) doSync(true).catch(() => {}); }, 1500);
 }
 function addRec(slug, vals, id) {
   const def = REG[slug], now = new Date().toISOString(); id = id || uid();
@@ -1596,7 +1655,7 @@ function fieldHtml(def, f) {
   if (f.t === 'textarea') return '<label>' + esc(f.l) + '<textarea name="' + f.k + '" rows="2"></textarea></label>';
   if (f.t === 'sign') return '<label>' + esc(f.l) + '<span class="signrow"><input type="text" name="' + f.k + '" autocomplete="off" placeholder="اكتب الاسم"><button type="button" class="signme" data-for="' + f.k + '" title="اكتب اسم الحساب">✍ اسمي</button></span></label>';
   const type = f.t === 'number' ? 'number' : f.t === 'date' ? 'date' : f.t === 'datetime' ? 'datetime-local' : 'text';
-  return '<label>' + esc(f.l) + (f.req ? ' *' : '') + '<input type="' + type + '" name="' + f.k + '"' + (f.t === 'number' ? ' inputmode="numeric" min="0"' : '') + ' autocomplete="off"></label>';
+  return '<label>' + esc(f.l) + (f.req ? ' *' : '') + '<input type="' + type + '" name="' + f.k + '"' + (f.t === 'number' ? ' inputmode="numeric" min="0"' : '') + ' autocomplete="off" enterkeyhint="next"></label>';
 }
 
 // ---------- conditional fields (سجل الوارد: باليد / بوصل) ----------
@@ -2438,8 +2497,10 @@ function renderAll() {
   FORM_REGS.forEach(d => renderRegList(d.slug));
   try { renderDashboard(); } catch (e) {}
   try { if ($('#tab-search').classList.contains('active')) gsRun(); } catch (e) {}
-  if ($('#tab-balance') && $('#tab-balance').classList.contains('active')) renderBalance();
-  try { if (window.MS && $('#tab-monthly').classList.contains('active')) window.MS.run(); } catch (e) {}
+  // never redraw a tab while the user is typing inside it
+  const ae = document.activeElement, typing = id => { const el = $(id); return !!(el && ae && el !== ae && el.contains(ae) && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)); };
+  if ($('#tab-balance') && $('#tab-balance').classList.contains('active') && !typing('#tab-balance')) renderBalance();
+  try { if (window.MS && $('#tab-monthly').classList.contains('active') && !typing('#tab-monthly')) window.MS.run(); } catch (e) {}
 }
 function switchTab(name) {
   $$('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
@@ -2494,9 +2555,24 @@ function refreshSyncBar() {
 })();
 // auto-pull: one tiny "tick" document is polled every minute; a full pull runs only when it changed, when there are unsent records, or every 10 minutes
 let lastTick = '', lastFullAt = 0, lastPollAt = 0;
+let rtUp = false, lastRtTick = '';
+async function onLiveTick(t) {
+  if (!t || t === lastRtTick) return; lastRtTick = t;
+  if (!syncSignedIn() || document.visibilityState === 'hidden') return;
+  try { await doSync(true); lastFullAt = Date.now(); } catch (e) {}
+  verCheck(true); refreshSyncBar();
+}
+function ensureRealtime() {
+  try {
+    if (!window.FB || !window.FB.rtdbEnabled || !window.FB.rtdbEnabled()) return;
+    if (syncSignedIn() && document.visibilityState !== 'hidden' && navigator.onLine !== false) window.FB.rtdbStart(onLiveTick, up => { rtUp = up; });
+    else { window.FB.rtdbStop(); rtUp = false; }
+  } catch (e) {}
+}
 async function pollTick(force) {
   if (!syncSignedIn() || navigator.onLine === false || document.visibilityState === 'hidden') return;
-  if (Date.now() - lastPollAt < (force ? 15000 : 30000)) return; lastPollAt = Date.now();
+  if (rtUp && !force && Date.now() - lastPollAt < 300000) return;
+  if (Date.now() - lastPollAt < (force ? 15000 : 25000)) return; lastPollAt = Date.now();
   let t = ''; try { t = (await window.FB.tickGet()) || ''; } catch (e) {}
   if (pendingCount() || Date.now() - lastFullAt > 600000 || (t && t !== lastTick) || force === 'full') {
     try { await doSync(true); lastFullAt = Date.now(); if (t) lastTick = t; } catch (e) {}
@@ -2530,22 +2606,31 @@ async function adminApplyUpdate() {
     await doSync(true);
     if (pendingCount() > 0) { toast('توجد سجلات غير مرفوعة على هذا الجهاز، زامن أولاً'); return; }
     try { await window.FB.verSet(nb); } catch (e) { toast('تعذّر نشر النسخة المعتمدة: ' + (e.message || '') + ' (تأكد من نشر ملف القواعد الجديد)'); return; }
+    try { await window.FB.tickBump(); } catch (e) {}
     await pageCachePut(pendingPageText);
     if (el) el.textContent = 'تم التحديث، جارٍ إعادة التشغيل…';
     setTimeout(() => location.reload(), 400);
   } catch (e) { toast('تعذّر التحديث: ' + (e.message || '')); }
 }
-async function verCheck() {
+let deferT = null;
+function showUpdBanner(on) {
+  let b = document.getElementById('updBanner');
+  if (!on) { if (b) b.style.display = 'none'; return; }
+  if (!b) { b = document.createElement('div'); b.id = 'updBanner'; b.style.cssText = 'position:fixed;bottom:12px;right:12px;left:12px;z-index:9999;background:#0f766e;color:#fff;text-align:center;font-weight:800;padding:10px;border-radius:10px;font-size:14px'; b.textContent = '🔄 تحديث جديد جاهز، يُطبَّق تلقائياً بمجرد إنهاء الإدخال'; document.body.appendChild(b); }
+  b.style.display = '';
+}
+function deferVer() { showUpdBanner(true); clearTimeout(deferT); deferT = setTimeout(() => verCheck(true), 8000); }
+async function verCheck(force) {
   if (!window.PAGE_LOADER || !syncSignedIn() || navigator.onLine === false) return;
-  if (Date.now() - lastVerAt < 60000) return; lastVerAt = Date.now();
+  if (!force && Date.now() - lastVerAt < 60000) return; if (force && Date.now() - lastVerAt < 3000) return; lastVerAt = Date.now();
   if (isAdminNow()) adminUpdateCheck();
   let b = ''; try { b = (await window.FB.verGet()) || ''; } catch (e) { return; }
-  if (!b || b === BUILD_ID) return;
+  if (!b || b === BUILD_ID) { showUpdBanner(false); return; }
   if (verFail.b === b && Date.now() - verFail.at < 300000) return;
-  if (!idleForUpdate()) return;
+  if (!idleForUpdate()) { deferVer(); return; }
   try {
     await doSync(true);
-    if (pendingCount() > 0 || !idleForUpdate()) return;
+    if (pendingCount() > 0 || !idleForUpdate()) { deferVer(); return; }
     const t = await fetchLatestPage(true);
     if (buildOf(t) !== b) { verFail = { b, at: Date.now() }; return; }
     await pageCachePut(t);
@@ -2554,15 +2639,17 @@ async function verCheck() {
 }
 let fgT = null;
 function onForeground() {
-  if (document.visibilityState === 'hidden') return;
+  if (document.visibilityState === 'hidden') { try { if (window.FB && window.FB.rtdbStop) { window.FB.rtdbStop(); rtUp = false; } } catch (e) {} return; }
   clearTimeout(fgT);
+  ensureRealtime();
   fgT = setTimeout(() => { pollTick(true); verCheck(); refreshSyncBar(); }, 800);
 }
 document.addEventListener('visibilitychange', onForeground);
 window.addEventListener('focus', onForeground);
 window.addEventListener('pageshow', onForeground);
 window.addEventListener('online', onForeground);
-setInterval(() => pollTick(false), 60000);
+setInterval(() => pollTick(false), 30000);
+setInterval(ensureRealtime, 20000); setTimeout(ensureRealtime, 3000);
 setInterval(verCheck, 600000);
 setTimeout(() => { verCheck(); refreshUpdateUi(); }, 6000);
 // ---------- global search: one box, all fields, all registers ----------
@@ -2651,10 +2738,10 @@ async function doSync0(quiet) {
       try { const r = await syncReg(sl); up += r.up; down += r.down; removed += r.removed; }
       catch (e) { if (e && e.status === 403) throw e; errs.push(REG[sl].title + ': ' + (e.message || 'خطأ')); }
     }
+    if (tickDirty && !errs.length) { try { lastRtTick = await window.FB.tickBump(); tickDirty = false; } catch (e) {} }
     let extra = '';
     try { const l = await syncLists(); if (l.ok && l.uploaded) extra += ' • تم تحديث القوائم'; } catch (e) {}
     try { const a = await syncAudit(); if (a.ok && a.uploaded) extra += ' • سجل التدقيق: رُفع ' + a.uploaded; } catch (e) {}
-    if (tickDirty && !errs.length) { try { await window.FB.tickBump(); tickDirty = false; } catch (e) {} }
     const cache = loadSyncCache(); cache.lastSync = new Date().toISOString(); saveSyncCache(cache);
     renderAll(); refreshSyncUI();
     const msg = 'تمت المزامنة: رُفع ' + up + '، نُزّل ' + down + (removed ? '، حُذف ' + removed : '') + extra + (errs.length ? ' • تعذّر: ' + errs.join('، ') : '');
@@ -2764,7 +2851,7 @@ $('#doImport').addEventListener('click', () => {
   if (!can('import')) { toast('ما عندك صلاحية الاستيراد'); return; }
   if (!pendingImport) return;
   const { slug, good } = pendingImport;
-  good.forEach(v => { REG[slug].fields.forEach(fd => { if (can('lists') && fd.t === 'list' && v[fd.k]) learnValue(fd.list, v[fd.k]); }); if (['match', 'incoming', 'hall', 'ward'].includes(slug)) ptEnsure(v); addRec(slug, v); });
+  good.forEach(v => { REG[slug].fields.forEach(fd => {  }); if (['match', 'incoming', 'hall', 'ward'].includes(slug)) ptEnsure(v); addRec(slug, v); });
   auditLog('استيراد', REG[slug].title + ': ' + good.length);
   $('#importResult').textContent = 'تم استيراد ' + good.length + ' سجل إلى ' + REG[slug].title + '. اضغط «مزامنة» لرفعها.';
   pendingImport = null; $('#doImport').disabled = true; $('#importFile').value = ''; $('#importPreview').textContent = '';
@@ -2888,7 +2975,7 @@ renderAll();
 refreshSyncUI();
 renderInstitution();
 ensureInstitutionSetup();
-setInterval(() => { try { const dlg = $('#institutionDialog'); if (syncSignedIn() && !institutionComplete() && dlg && !dlg.open) { openInstitutionDialog(true); } } catch (e) {} }, 2500);
+setInterval(() => { try { const dlg = $('#institutionDialog'); if (syncSignedIn() && !institutionComplete() && instListsReady() && dlg && !dlg.open) { openInstitutionDialog(true); } } catch (e) {} }, 2500);
 setTimeout(() => { if (syncSignedIn() && navigator.onLine !== false) doSync(true).catch(() => {}); }, 1500);
 setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingCount()) doSync(true).catch(() => {}); }, 120000);
 
@@ -3027,14 +3114,19 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
   const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
   const REPS = [['d', 'استمارة 1: إحصائية التقرير الشهري لمشتقات الدم'], ['c', 'استمارة 2: موقف شهري مضاعفات نقل الدم'], ['h', 'استمارة 3: الإحصائية الشهرية لمنتج الدم بالمستشفيات']];
   const num = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
-  const inM = (d, m) => String(d || '').slice(0, 7) === m;
-  const mlabel = m => { const [y, mo] = m.split('-').map(Number); return MONTHS[mo - 1] + ' ' + y; };
+  // a report period is 'YYYY-MM-DD|YYYY-MM-DD' (from|to); totals are computed for that range
+  const rng = m => { const a = String(m).split('|'); return [a[0] || '', a[1] || a[0] || '']; };
+  const inM = (d, m) => { const r = rng(m), x = String(d || '').slice(0, 10); return !!x && x >= r[0] && x <= r[1]; };
+  const mlabel = m => { const r = rng(m); return 'من ' + r[0] + ' إلى ' + r[1]; };
+  const ylabel = m => rng(m)[0].slice(0, 4);
+  // manual cells: a whole calendar month keeps the old month key, any other range is keyed by the range
+  const mkey = m => { const r = rng(m), a = r[0], b = r[1]; if (a.slice(0, 7) === b.slice(0, 7) && a.slice(8) === '01') { const y = +a.slice(0, 4), mo = +a.slice(5, 7); const last = new Date(Date.UTC(y, mo, 0)).getUTCDate(); if (+b.slice(8) === last) return a.slice(0, 7); } return a + '|' + b; };
   const st = { out: null };
 
   // ----- manual cells -----
-  const mid = (rep, m, bank, k) => 'm' + hashId(rep + '|' + m + '|' + bank + '|' + k);
+  const mid = (rep, m, bank, k) => 'm' + hashId(rep + '|' + mkey(m) + '|' + bank + '|' + k);
   function mget(rep, m, bank, k) { const id = mid(rep, m, bank, k); const o = getObj('monthly', id); return o ? o.val : ''; }
-  function mset(rep, m, bank, k, v) { if (!can('monthly')) { toast('ما عندك صلاحية'); return; } upsertRec('monthly', mid(rep, m, bank, k), { rep, month: m, key: k, val: String(v).trim() }); }
+  function mset(rep, m, bank, k, v) { if (!can('monthly')) { toast('ما عندك صلاحية'); return; } upsertRec('monthly', mid(rep, m, bank, k), { rep, month: mkey(m), key: k, val: String(v).trim() }); }
   const editable = bank => can('monthly') && bank === curBank();
 
   // ----- figures from the registers -----
@@ -3060,7 +3152,7 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
     return { g, reasons };
   }
   function openingFor(bank, m) {
-    const first = m + '-01', rows = recObjs('balance').filter(o => o.bank === bank && o.date < first); let best = '';
+    const first = rng(m)[0], rows = recObjs('balance').filter(o => o.bank === bank && o.date < first); let best = '';
     rows.forEach(o => { const k = shiftKey(o.date, o.shift); if (k > best) best = k; });
     if (!best) return null;
     const rem = {}; rows.forEach(o => { if (shiftKey(o.date, o.shift) === best) rem[o.blood] = num(o.remaining); });
@@ -3070,6 +3162,11 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
   // ----- helpers to render a manual cell -----
   function cell(rep, m, bank, k, kind) {
     const v = mget(rep, m, bank, k);
+    if (kind === 'organizer') {
+      const opts = getList('organizer').slice(); if (v && !opts.includes(v)) opts.push(v);
+      if (editable(bank)) return { html: '<td><select class="mi" data-rep="' + rep + '" data-k="' + k + '"><option value="">اختر</option>' + opts.map(o => '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select></td>', v: v };
+      return { html: '<td>' + esc(v) + '</td>', v: v };
+    }
     if (editable(bank)) return { html: '<td><input class="mi" data-rep="' + rep + '" data-k="' + k + '" ' + (kind === 'text' ? '' : 'type="number" min="0" inputmode="numeric" ') + 'value="' + esc(v) + '"></td>', v: v };
     return { html: '<td>' + esc(v) + '</td>', v: v };
   }
@@ -3080,9 +3177,9 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
   function build1(m) {
     const banks = effBank() ? [effBank()] : (allBanks().length ? allBanks() : [curBank()]);
     const cls = [['plt', 'الأقراص'], ['pla', 'البلازما'], ['cry', 'الراسب البارد']];
-    const [y, mo] = m.split('-');
-    let h = '<div class="sheet">' + head(curDirectorate(), 'إحصائية التقرير الشهري لمشتقات الدم', m) + '<p class="c">الشهر ( ' + mlabel(m).split(' ')[0] + ' ) سنة ( ' + y + ' )</p><table class="msb"><tr>' + th('اسم المؤسسة', 'rowspan="2"') + cls.map(c => th(c[1], 'colspan="3"')).join('') + '</tr><tr>' + cls.map(() => th('مستلم') + th('معطى') + th('تالف')).join('') + '</tr>';
-    const aoa = [['وزارة الصحة / دائرة صحة ' + (curDirectorate() || '')], ['إحصائية التقرير الشهري لمشتقات الدم'], ['الشهر ' + mlabel(m)], [], ['اسم المؤسسة'].concat(...cls.map(c => [c[1] + ' مستلم', c[1] + ' معطى', c[1] + ' تالف']))];
+    const y = ylabel(m);
+    let h = '<div class="sheet">' + head(curDirectorate(), 'إحصائية التقرير الشهري لمشتقات الدم', m) + '<p class="c">الفترة ( ' + mlabel(m) + ' )</p><table class="msb"><tr>' + th('اسم المؤسسة', 'rowspan="2"') + cls.map(c => th(c[1], 'colspan="3"')).join('') + '</tr><tr>' + cls.map(() => th('مستلم') + th('معطى') + th('تالف')).join('') + '</tr>';
+    const aoa = [['وزارة الصحة / دائرة صحة ' + (curDirectorate() || '')], ['إحصائية التقرير الشهري لمشتقات الدم'], ['الفترة ' + mlabel(m)], [], ['اسم المؤسسة'].concat(...cls.map(c => [c[1] + ' مستلم', c[1] + ' معطى', c[1] + ' تالف']))];
     const tot = [0, 0, 0, 0, 0, 0, 0, 0, 0];
     banks.forEach(b => {
       const f = classFigs(b, m), vals = [];
@@ -3091,23 +3188,23 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
       h += '<tr><td class="nm">' + esc(b) + '</td>' + vals.map(v => '<td>' + v + '</td>').join('') + '</tr>'; aoa.push([b].concat(vals));
     });
     h += '<tr class="tot"><td>المجموع</td>' + tot.map(v => '<td>' + v + '</td>').join('') + '</tr></table>'; aoa.push(['المجموع'].concat(tot));
-    const org = cell('d', m, curBank(), 'org', 'text');
+    const org = cell('d', m, curBank(), 'org', 'organizer');
     h += '<table class="msb foot"><tr>' + th('منظم الاستمارة') + org.html + '</tr></table></div>'; aoa.push([], ['منظم الاستمارة', org.v]);
     return { title: 'احصائية مشتقات الدم', sheets: [{ name: 'مشتقات الدم', html: h, aoa }] };
   }
   // ----- form 2 -----
   function build2(m) {
-    const bank = reportBank(), f = classFigs(bank, m), rep = 'c', [y] = m.split('-');
+    const bank = reportBank(), f = classFigs(bank, m), rep = 'c', y = ylabel(m);
     const give = [bloodSum(f, 'given'), cv(f, 'given', 'pla'), cv(f, 'given', 'plt')];
     const mc = k => cell(rep, m, bank, k), sector = cell(rep, m, bank, 'sector', 'text'), forms = mc('forms');
     const tot = [mc('c_b'), mc('c_pl'), mc('c_pt')];
     const types = [['A', 'أ شديدة'], ['B', 'ب متوسطة'], ['C', 'ج بسيطة'], ['D', 'د لا توجد مضاعفات']];
-    let h = '<div class="sheet">' + '<h4>موقف شهري مضاعفات نقل الدم</h4><p class="c">مصرف دم فرعي مستشفى ( ' + esc(bank) + ' ) شهر ( ' + mlabel(m).split(' ')[0] + ' ) السنة ( ' + y + ' )</p>' +
+    let h = '<div class="sheet">' + '<h4>موقف شهري مضاعفات نقل الدم</h4><p class="c">مصرف دم فرعي مستشفى ( ' + esc(bank) + ' ) الفترة ( ' + mlabel(m) + ' )</p>' +
       '<table class="msb"><tr>' + th('اسم المؤسسة (حكومية / أهلية)', 'rowspan="3"') + th('منتج الدم أو أحد مكوناته المعطى الكلي', 'colspan="3"') + th('عدد استمارات مضاعفات نقل الدم الراجعة الى مصرف الدم', 'rowspan="3"') + th('عدد المضاعفات الكلي', 'colspan="3"') + '</tr>' +
       '<tr>' + th('قناني الدم') + th('بلازما') + th('أقراص') + th('قناني الدم') + th('بلازما') + th('أقراص') + '</tr><tr></tr>' +
       '<tr><td class="nm">' + esc(bank) + '<br>' + sector.html.replace('<td>', '<span>').replace('</td>', '</span>') + '</td>' + give.map(v => '<td>' + v + '</td>').join('') + forms.html + tot.map(t => t.html).join('') + '</tr></table>' +
       '<table class="msb"><tr>' + th('نوع المضاعفات') + th('قناني الدم') + th('بلازما') + th('أقراص') + '</tr>';
-    const aoa = [['موقف شهري مضاعفات نقل الدم'], ['مصرف دم فرعي مستشفى ' + bank + ' شهر ' + mlabel(m)], [], ['اسم المؤسسة', 'المعطى: قناني الدم', 'المعطى: بلازما', 'المعطى: أقراص', 'عدد استمارات المضاعفات', 'المضاعفات: قناني الدم', 'المضاعفات: بلازما', 'المضاعفات: أقراص'], [bank + (sector.v ? ' (' + sector.v + ')' : '')].concat(give, [forms.v], tot.map(t => t.v)), [], ['نوع المضاعفات', 'قناني الدم', 'بلازما', 'أقراص']];
+    const aoa = [['موقف شهري مضاعفات نقل الدم'], ['مصرف دم فرعي مستشفى ' + bank + ' ' + mlabel(m)], [], ['اسم المؤسسة', 'المعطى: قناني الدم', 'المعطى: بلازما', 'المعطى: أقراص', 'عدد استمارات المضاعفات', 'المضاعفات: قناني الدم', 'المضاعفات: بلازما', 'المضاعفات: أقراص'], [bank + (sector.v ? ' (' + sector.v + ')' : '')].concat(give, [forms.v], tot.map(t => t.v)), [], ['نوع المضاعفات', 'قناني الدم', 'بلازما', 'أقراص']];
     types.forEach(t => {
       const c = ['b', 'pl', 'pt'].map(x => cell(rep, m, bank, 't_' + t[0] + '_' + x));
       h += '<tr><td class="nm">' + t[1] + '</td>' + c.map(x => x.html).join('') + '</tr>'; aoa.push([t[1]].concat(c.map(x => x.v)));
@@ -3117,7 +3214,7 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
   }
   // ----- form 3 -----
   function build3(m) {
-    const bank = reportBank(), rep = 'h', fg = groupFigs(bank, m), open = openingFor(bank, m), [y] = m.split('-');
+    const bank = reportBank(), rep = 'h', fg = groupFigs(bank, m), open = openingFor(bank, m);
     const ed = editable(bank);
     const rows = [
       ['الرصيد المدور', g => open ? (open[g] || 0) : null, true],
@@ -3126,9 +3223,9 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
       ['عدد قناني الدم المعطاة فعلياً للمريض', g => fg.g[g].given],
       ['عدد قناني الدم التالفة', g => fg.g[g].dest],
     ];
-    let h = '<div class="sheet">' + head(curDirectorate(), 'استمارة الإحصائية الشهرية لمنتج الدم بالمستشفيات الحكومية والأهلية', m) + '<h4>استمارة الأحصائية الشهرية لمنتج الدم بالمستشفيات الحكومية والأهلية</h4><p class="c">اسم المستشفى: ' + esc(bank) + ' &nbsp; الشهر ( ' + mlabel(m).split(' ')[0] + ' ) / سنة ( ' + y + ' )</p>' +
+    let h = '<div class="sheet">' + head(curDirectorate(), 'استمارة الإحصائية الشهرية لمنتج الدم بالمستشفيات الحكومية والأهلية', m) + '<h4>استمارة الأحصائية الشهرية لمنتج الدم بالمستشفيات الحكومية والأهلية</h4><p class="c">اسم المستشفى: ' + esc(bank) + ' &nbsp; الفترة ( ' + mlabel(m) + ' )</p>' +
       '<table class="msb"><tr><td class="lab"></td>' + BLOOD_TYPES.map(g => th(g)).join('') + th('المجموع الكلي') + '</tr>';
-    const aoa = [['اسم المستشفى: ' + bank], ['الشهر ' + mlabel(m)], [], [''].concat(BLOOD_TYPES, ['المجموع الكلي'])];
+    const aoa = [['اسم المستشفى: ' + bank], ['الفترة ' + mlabel(m)], [], [''].concat(BLOOD_TYPES, ['المجموع الكلي'])];
     rows.forEach(r => {
       const vals = BLOOD_TYPES.map(g => { const a = r[1](g); if (a !== null) return { v: a, html: '<td>' + a + '</td>' }; const c = cell(rep, m, bank, 'open_' + g); return { v: num(c.v), html: c.html }; });
       const total = vals.reduce((s, x) => s + num(x.v), 0);
@@ -3142,14 +3239,16 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
   }
 
   // ----- UI -----
-  sec.innerHTML = '<h2>📅 التقارير الشهرية</h2><p class="hint">اختر الاستمارة والشهر. الأرقام تُحسب من السجلات، والخانات الصفراء تكتبها بيدك وتُحفظ وتُزامَن. التوقيع = الاسم مكتوباً.</p>' +
-    '<div class="filters"><label>الاستمارة <select id="msRep">' + REPS.map(r => '<option value="' + r[0] + '">' + r[1] + '</option>').join('') + '</select></label><label>الشهر <input type="month" id="msMonth"></label></div>' +
+  sec.innerHTML = '<h2>📅 التقارير الشهرية</h2><p class="hint">اختر الاستمارة والفترة (من تاريخ / إلى تاريخ). الأرقام تُحسب من السجلات، والخانات الصفراء تكتبها بيدك وتُحفظ وتُزامَن. التوقيع = الاسم مكتوباً.</p>' +
+    '<div class="filters"><label>الاستمارة <select id="msRep">' + REPS.map(r => '<option value="' + r[0] + '">' + r[1] + '</option>').join('') + '</select></label><label>من تاريخ <input type="date" id="msFrom"></label><label>إلى تاريخ <input type="date" id="msTo"></label></div>' +
     '<div class="actions"><button type="button" id="msRun" class="primary">عرض</button><button type="button" id="msXlsx">Excel</button><button type="button" id="msDoc">Word</button><button type="button" id="msPrint">طباعة / PDF</button></div><p id="msMsg" class="hint"></p><div id="msOut"></div>';
   const q = s => sec.querySelector(s);
-  q('#msMonth').value = todayStr().slice(0, 7);
+  q('#msFrom').value = todayStr().slice(0, 8) + '01'; q('#msTo').value = todayStr();
+  const curM = () => { const a = q('#msFrom').value, b = q('#msTo').value; return a && b ? a + '|' + b : ''; };
   function run() {
-    const m = q('#msMonth').value, out = q('#msOut');
-    if (!m) { out.innerHTML = '<div class="empty">اختر الشهر.</div>'; st.out = null; return; }
+    const m = curM(), out = q('#msOut');
+    if (!m) { out.innerHTML = '<div class="empty">اختر من تاريخ وإلى تاريخ.</div>'; st.out = null; return; }
+    if (q('#msFrom').value > q('#msTo').value) { out.innerHTML = '<div class="empty">«من تاريخ» لازم يكون قبل «إلى تاريخ».</div>'; st.out = null; return; }
     const rep = q('#msRep').value;
     const r = rep === 'd' ? build1(m) : rep === 'c' ? build2(m) : build3(m);
     st.out = r; st.m = m; st.rep = rep;
@@ -3157,10 +3256,10 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
   }
   sec.addEventListener('change', e => {
     const t = e.target;
-    if (t.id === 'msRep' || t.id === 'msMonth') { run(); return; }
+    if (t.id === 'msRep' || t.id === 'msFrom' || t.id === 'msTo') { run(); return; }
     if (t.classList && t.classList.contains('mi')) {
       const bank = t.dataset.rep === 'd' ? curBank() : reportBank();
-      mset(t.dataset.rep, q('#msMonth').value, bank, t.dataset.k, t.value);
+      mset(t.dataset.rep, curM(), bank, t.dataset.k, t.value);
       const y = window.scrollY; run(); window.scrollTo(0, y);
     }
   });
@@ -3180,7 +3279,7 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
   }
   function saveFile(kind) {
     if (!st.out) run(); if (!st.out) return;
-    const msg = q('#msMsg'), name = st.out.title + ' ' + st.m + '.' + kind;
+    const msg = q('#msMsg'), name = st.out.title + ' ' + st.m.replace('|', ' الى ') + '.' + kind;
     let data, mime;
     if (kind === 'xlsx') {
       if (typeof XLSX === 'undefined') { msg.textContent = 'مكتبة إكسل ما تحمّلت بعد، انتظر قليلاً وأعد المحاولة.'; return; }
@@ -3223,7 +3322,7 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
     '<label>الاسم الكامل <input id="nsName" autocomplete="off"></label>' +
     '<label>اسم المستخدم (انكليزي صغير وأرقام) <input id="nsUser" dir="ltr" autocomplete="off" style="text-align:left"></label>' +
     '<label>كلمة المرور (8 أحرف على الأقل) <input id="nsPass" type="text" dir="ltr" autocomplete="off" style="text-align:left"></label>' +
-    '<label>دائرة الصحة <input id="nsDir" autocomplete="off"></label><label>المصرف / المركز <input id="nsBank" autocomplete="off"></label>' +
+    '<label>الدائرة <select id="nsDir">' + ['<option value="">اختر</option>'].concat(getList('directorate').map(v => '<option>' + esc(v) + '</option>')).join('') + '</select></label><label>المستشفى <select id="nsBank">' + ['<option value="">اختر</option>'].concat(getList('bloodBankName').map(v => '<option>' + esc(v) + '</option>')).join('') + '</select></label>' +
     '<label>الصلاحيات <select id="nsPerm"><option value="">مدخل (الإدخال والتعديل والاستعلام والاستيراد والتصدير)</option><option value="monthly,query,infected">عرض فقط</option></select></label>' +
     '<div class="actions"><button id="btnStaffCreate" class="primary">✅ إنشاء الحساب</button></div><p id="nsMsg" class="hint"></p></div>' +
     '<div class="actions"><button id="btnUsersRefresh">🔄 تحديث القائمة</button></div><div id="fbUsers"></div>' +
@@ -3270,7 +3369,7 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
   $('#btnStaffCreate').addEventListener('click', async () => {
     const msg = $('#nsMsg'), btn = $('#btnStaffCreate'), pv = $('#nsPerm').value;
     const bank = $('#nsBank').value.trim(), dir = $('#nsDir').value.trim();
-    if (!bank || !dir) { msg.textContent = 'اكتب دائرة الصحة والمصرف / المركز.'; return; }
+    if (!bank || !dir) { msg.textContent = 'اختر الدائرة والمستشفى من القوائم (أضفهما أولاً في تبويب القوائم).'; return; }
     btn.disabled = true; msg.textContent = 'جارٍ إنشاء الحساب…';
     try {
       const r = await window.FB.createStaff({ username: $('#nsUser').value, password: $('#nsPass').value, name: $('#nsName').value, role: 'entry',
