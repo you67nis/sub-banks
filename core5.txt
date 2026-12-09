@@ -1011,7 +1011,7 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
 // Sub blood banks (المصارف الفرعية): local-first registers, synced to Firestore.
 // Records: [id, mod, cr, by, bank, ...fields]. See REGS below.
 const APP_VERSION = '1.0';
-const BUILD_ID = '2026-12-08.1900';
+const BUILD_ID='2026-12-09.0724';
 const PFX = 'subBanks.';
 window.ACCESS_REQUEST_URL = '';
 const $ = s => document.querySelector(s);
@@ -1510,7 +1510,7 @@ document.addEventListener('keydown', e => {
 
 
 // ---------- who / where ----------
-function currentEnteredBy() { try { const a = getAuth(); return (a.name || a.email || '').trim(); } catch (e) { return ''; } }
+function currentEnteredBy() { try { if (window.OFFLINE_MODE) return (localStorage.getItem(PFX + 'offBy.v1') || '').trim(); const a = getAuth(); return (a.name || a.email || '').trim(); } catch (e) { return ''; } }
 function curBank() { try { return loadInstitution().bloodBank || ''; } catch (e) { return ''; } }
 function curDirectorate() { try { return loadInstitution().healthDirectorate || ''; } catch (e) { return ''; } }
 const BANK_FILTER_KEY = PFX + 'bankFilter.v1', BANK_ALL = '__all__';
@@ -1609,7 +1609,7 @@ function scheduleAutoSync() {
   autoSyncTimer = setTimeout(() => { if (syncSignedIn() && navigator.onLine !== false) doSync(true).catch(() => {}); }, 1500);
 }
 function addRec(slug, vals, id) {
-  const def = REG[slug], now = new Date().toISOString(); id = id || uid();
+  const def = REG[slug], now = new Date().toISOString(); id = id || (window.OFFLINE_MODE ? 'of-' + offDev() + '-' : '') + uid();
   const cells = [id, now, now, currentEnteredBy(), curBank()].concat(def.all.map(f => String(vals[f.k] == null ? '' : vals[f.k])));
   const arr = rload(slug), ex = arr.find(r => r.id === id);
   if (ex) { cells[2] = ex.c[2] || now; cells[3] = ex.c[3] || cells[3]; cells[4] = ex.c[4] || cells[4]; ex.c = cells; ex.d = 0; ex.dirty = 1; }
@@ -3570,7 +3570,7 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
  function show(){g.style.display='block';document.body.style.overflow='hidden';closeDlgs();if(!tm)tm=setInterval(closeDlgs,250)}
  function hide(){g.style.display='none';document.body.style.overflow='';if(tm){clearInterval(tm);tm=null}
   try{if(typeof institutionComplete==='function'&&!institutionComplete())openInstitutionDialog(true)}catch(e){}}
- function check(){if(window.FB.state().status==='signed_in')hide();else show()}
+ function check(){if(window.OFFLINE_MODE||window.FB.state().status==='signed_in')hide();else show()}
  $('#gToReg').onclick=function(e){e.preventDefault();$('#gLogin').style.display='none';$('#gReg').style.display='';msg('')};
  $('#gForgot').onclick=function(e){e.preventDefault();var b=$('#gForgotBox');b.style.display=b.style.display==='none'?'':'none'};
  $('#gToLogin').onclick=function(e){e.preventDefault();$('#gReg').style.display='none';$('#gLogin').style.display='';msg('')};
@@ -3593,6 +3593,213 @@ setInterval(() => { if (syncSignedIn() && navigator.onLine !== false && pendingC
 ;window.addEventListener('load',function(){setTimeout(function(){fetch('xlsx.txt?v=3').then(function(r){return r.ok?r.text():''}).then(function(t){if(t.length>1000){var s=document.createElement('script');s.textContent=t;document.head.appendChild(s)}}).catch(function(){})},1200)});
 
 ;window.addEventListener('load',function(){setTimeout(function(){fetch('xlsx.txt?v=3').then(function(r){return r.ok?r.text():''}).then(function(t){if(t.length>1000){var s=document.createElement('script');s.textContent=t;document.head.appendChild(s)}}).catch(function(){})},1200)});
+</script>
+<script>
+// ================= sub-banks: offline entry copy + admin import (S1) =================
+// Offline PC copy: enter registers on the bank PC without internet, export the new
+// entries to a JSON file; the online admin imports it with preview and strict
+// no-duplicate rules (existing skipped, newer live data never overwritten,
+// conflicts reported never applied). Dummy data only until written approval.
+(function () {
+  const OFF = !!window.OFFLINE_MODE;
+  const DEV_KEY = PFX + 'offDev.v1', BY_KEY = PFX + 'offBy.v1', EXP_KEY = PFX + 'offExported.v1';
+  window.offDev = function () {
+    let d = localStorage.getItem(DEV_KEY);
+    if (!d) { d = 'pc' + Math.random().toString(36).slice(2, 8); localStorage.setItem(DEV_KEY, d); }
+    return d;
+  };
+  function offExported() { try { return JSON.parse(localStorage.getItem(EXP_KEY)) || {}; } catch (e) { return {}; } }
+  function offMarkExported(ids) { const m = offExported(); Object.keys(ids).forEach(s => { m[s] = (m[s] || []).concat(ids[s]); }); localStorage.setItem(EXP_KEY, JSON.stringify(m)); }
+  function offIsExported(slug, id) { return (offExported()[slug] || []).includes(id); }
+  // rows entered on this device and not yet exported (restored/synced rows have sy=1)
+  window.offPendingRows = function () {
+    const out = [];
+    REGS.forEach(def => {
+      rload(def.slug).forEach(r => { if (r.sy === 0 && !r.d && !offIsExported(def.slug, r.id)) out.push({ slug: def.slug, row: r }); });
+    });
+    return out;
+  };
+  function offCounts(list) { const c = {}; list.forEach(x => { c[x.slug] = (c[x.slug] || 0) + 1; }); return c; }
+
+  // ---------- offline copy: export box ----------
+  function renderOfflineBox(box) {
+    const pend = offPendingRows();
+    const c = offCounts(pend);
+    const detail = Object.keys(c).map(k => (REG[k] ? REG[k].title : k) + ': ' + c[k]).join(' • ');
+    box.innerHTML = '<h3>📴 إدخال دون اتصال</h3>' +
+      '<p class="hint">هذه النسخة تشتغل بدون إنترنت: سجّل هنا، وبعدها صدّر الإدخالات الجديدة بملف واستوردها بالتطبيق المتصل (من زر استيراد JSON عند المدير). الموجود بالقاعدة لا يتكرر أبداً.</p>' +
+      '<div class="filters"><label>اسم المُدخل <input id="offBy" type="text" autocomplete="off" value="' + esc(localStorage.getItem(BY_KEY) || '') + '" placeholder="اسمك أو اسم الجهاز"></label></div>' +
+      '<p class="hint">' + (pend.length ? ('جاهز للتصدير: ' + pend.length + ' سجل' + (detail ? ' — ' + detail : '')) : 'لا توجد إدخالات جديدة للتصدير') + '</p>' +
+      '<div class="actions"><button type="button" id="offExp" class="primary" ' + (pend.length ? '' : 'disabled') + '>📤 تصدير الإدخالات الجديدة</button></div><p id="offExpRes" class="hint"></p>';
+    $('#offBy').addEventListener('change', e => localStorage.setItem(BY_KEY, e.target.value.trim()));
+    $('#offExp').addEventListener('click', async () => {
+      const rows = offPendingRows(); if (!rows.length) return;
+      const data = {}; REGS.forEach(def => { const l = rows.filter(x => x.slug === def.slug).map(x => ({ id: x.row.id, c: x.row.c })); if (l.length) data[def.slug] = l; });
+      const counts = {}; Object.keys(data).forEach(s => { counts[s] = data[s].length; });
+      const lists = {}; let nLists = 0;
+      try { const cst = loadCustomLists(); Object.keys(DEFAULT_LISTS).forEach(k => { if ((cst[k] || []).length) { lists[k] = cst[k].slice(); nLists += cst[k].length; } }); } catch (e) {}
+      const payload = { app: 'subBanksOfflineExport', v: 1, device: offDev(), by: localStorage.getItem(BY_KEY) || '', exportedAt: new Date().toISOString(), counts, data, lists };
+      await saveOut('sub-banks-offline-export-' + fileStamp() + '.json', JSON.stringify(payload, null, 1), 'application/json', $('#offExpRes'), 'تم حفظ ملف الإدخالات');
+      const ids = {}; Object.keys(data).forEach(s => { ids[s] = data[s].map(r => r.id); });
+      offMarkExported(ids);
+      renderAll();
+    });
+  }
+
+  // ---------- online: admin import box ----------
+  function renderImportBox(box) {
+    box.innerHTML = '<h3>📥 استيراد إدخالات نسخة دون اتصال (المدير)</h3>' +
+      '<p class="hint">اختر ملف sub-banks-offline-export-*.json من زر «استيراد ملف JSON» بالأسفل. تظهر معاينة (جديد / موجود مسبقاً يُتخطى / تعارض) قبل أي إدخال، والموجود لا يتكرر أبداً.</p>' +
+      '<div id="offImpPrev"></div><div class="actions"><button type="button" id="offImpGo" class="primary" disabled>⬇ استيراد</button></div><div id="offImpRes" class="hint"></div>';
+    $('#offImpGo').addEventListener('click', () => { const d = window.__offImp; if (d) offImportApply(d); });
+  }
+
+  // preview (called from the JSON file handler)
+  window.offImportPreview = function (d) {
+    window.__offImp = d;
+    const prev = $('#offImpPrev'), go = $('#offImpGo'); if (!prev) return;
+    const lines = []; let totalNew = 0, totalSkip = 0, conflicts = [];
+    Object.keys(d.data || {}).forEach(slug => {
+      const def = REG[slug]; if (!def) return;
+      const loc = new Map(rload(slug).map(r => [r.id, r]));
+      let nw = 0, sk = 0, cf = 0;
+      (d.data[slug] || []).forEach(r => {
+        const ex = loc.get(r.id);
+        if (!ex) nw++;
+        else if (JSON.stringify(ex.c) !== JSON.stringify(r.c)) { cf++; conflicts.push((def.title || slug) + ' • ' + r.id); }
+        else sk++;
+      });
+      totalNew += nw; totalSkip += sk;
+      lines.push((def.title || slug) + ': جديد ' + nw + ' • موجود مسبقاً (يُتخطى) ' + sk + ' • تعارض ' + cf);
+    });
+    // lists
+    let listsLine = '', listNew = 0, listSkip = 0, listNewVals = [];
+    if (d.lists) {
+      Object.keys(d.lists).forEach(k => {
+        if (!DEFAULT_LISTS[k]) return;
+        (d.lists[k] || []).forEach(v => {
+          if (getList(k).includes(v)) listSkip++;
+          else { listNew++; if (listNewVals.length < 12) listNewVals.push(v); }
+        });
+      });
+      if (listNew || listSkip) listsLine = 'القوائم: قيم جديدة تُضاف ' + listNew + ' • موجودة مسبقاً (تُتخطى) ' + listSkip + (listNewVals.length ? '<br><span class="dim">' + listNewVals.map(esc).join('، ') + '</span>' : '');
+    }
+    let confLine = '';
+    if (conflicts.length) confLine = '<p class="hint" style="color:#b91c1c">تعارض ' + conflicts.length + ' (نفس المعرّف بمحتوى مختلف — لن يُطبَّق أبداً):<br>' + conflicts.slice(0, 8).map(esc).join('<br>') + '</p>';
+    prev.innerHTML = '<div class="io-box"><p class="hint">معاينة الاستيراد — الجهاز: ' + esc(d.device || '') + ' • المُدخل: ' + esc(d.by || '') + ' • ' + esc(d.exportedAt || '') + '</p>' +
+      lines.map(l => '<p class="hint">' + esc(l) + '</p>').join('') + (listsLine ? '<p class="hint">' + listsLine + '</p>' : '') + confLine + '</div>';
+    if (go) {
+      go.disabled = !(totalNew > 0 || listNew > 0);
+      go.textContent = totalNew || listNew ? ('⬇ استيراد ' + (totalNew ? totalNew + ' سجل جديد' : '') + (totalNew && listNew ? ' + ' : '') + (listNew ? listNew + ' قيمة قائمة' : '')) : '⬇ استيراد (لا جديد — الكل موجود مسبقاً، تم التخطي)';
+    }
+    const res = $('#offImpRes'); if (res) res.textContent = '';
+  };
+
+  window.offImportApply = function (d) {
+    let added = 0, listsAdded = 0;
+    Object.keys(d.data || {}).forEach(slug => {
+      const def = REG[slug]; if (!def) return;
+      const arr = rload(slug), loc = new Map(arr.map(r => [r.id, r]));
+      (d.data[slug] || []).forEach(r => {
+        if (loc.has(r.id)) return; // never overwrite, never duplicate
+        arr.push({ id: r.id, c: r.c.slice(), d: 0, dirty: 1, sy: 0 });
+        added++;
+      });
+      rsave(slug);
+    });
+    if (d.lists) {
+      const cst = loadCustomLists();
+      Object.keys(d.lists).forEach(k => {
+        if (!DEFAULT_LISTS[k]) return;
+        (d.lists[k] || []).forEach(v => {
+          v = String(v || '').trim();
+          if (v && !DEFAULT_LISTS[k].includes(v) && !(cst[k] || []).includes(v)) { cst[k] = cst[k] || []; cst[k].push(v); listsAdded++; }
+        });
+      });
+      saveCustomLists(cst);
+    }
+    try { auditLog('استيراد إدخالات دون اتصال', 'الجهاز ' + (d.device || '') + ' • ' + added + ' سجل جديد • ' + listsAdded + ' قيمة قائمة'); } catch (e) {}
+    const res = $('#offImpRes'); if (res) res.textContent = 'تم استيراد ' + added + ' سجل جديد' + (listsAdded ? ' و ' + listsAdded + ' قيمة قائمة' : '') + '. اضغط «مزامنة» لرفعها.';
+    const go = $('#offImpGo'); if (go) go.disabled = true;
+    window.__offImp = null;
+    renderAll();
+  };
+
+  // ---------- JSON file handler (offline-export import + device-data restore) ----------
+  function handleJsonFile(file) {
+    const rd = new FileReader();
+    rd.onload = () => {
+      let d; try { d = JSON.parse(rd.result); } catch (e) { toast('الملف غير صالح'); return; }
+      if (d && d.app === 'subBanksOfflineExport') {
+        if (OFF) { toast('هذا الملف يُستورد بالتطبيق المتصل، مو هنا'); return; }
+        if (!isListAdmin()) { toast('استيراد إدخالات النسخة دون اتصال للمدير فقط'); return; }
+        window.__offImp = d; offImportPreview(d);
+        return;
+      }
+      if (d && d.app === 'subBanks' && d.data) {
+        if (!OFF && !isListAdmin()) { toast('الاستعادة الكاملة للمدير فقط'); return; }
+        const pend = offPendingRows();
+        const msg = pend.length ?
+          'استبدال كامل ببيانات الملف. عندك ' + pend.length + ' إدخال دون اتصال غير مُصدَّر — راح ينحفظ ويندمج بعد الاستبدال. أكمل؟' :
+          'استبدال كامل ببيانات الملف؟ بيانات هذا الجهاز الحالية تنمسح وتنحط مكانها بيانات الملف.';
+        if (!confirm(msg)) return;
+        Object.keys(d.data).forEach(k => { try { localStorage.setItem(k, d.data[k]); } catch (e) {} });
+        Object.keys(RC).forEach(k => { delete RC[k]; }); // drop the row cache so rload reads the restored data
+        // restored rows count as synced so they never enter the offline-export
+        REGS.forEach(def => { const arr = rload(def.slug); arr.forEach(r => { r.sy = 1; r.dirty = 0; }); rsave(def.slug); });
+        // merge back the unexported offline entries
+        if (pend.length) {
+          pend.forEach(x => {
+            const arr = rload(x.slug);
+            if (!arr.some(r => r.id === x.row.id)) { arr.push({ id: x.row.id, c: x.row.c.slice(), d: 0, dirty: 1, sy: 0 }); rsave(x.slug); }
+          });
+          toast('تمت الاستعادة مع حفظ ' + pend.length + ' إدخال غير مُصدَّر');
+        } else toast('تمت الاستعادة');
+        setTimeout(() => location.reload(), 900);
+        return;
+      }
+      toast('الملف مو معروف: يقبل ملف نسخة الجهاز (subBanks) أو ملف إدخالات دون اتصال');
+    };
+    rd.readAsText(file);
+  }
+
+  // ---------- wire the IO tab ----------
+  const ioTab = document.getElementById('tab-io');
+  if (ioTab) {
+    const box = document.createElement('div'); box.className = 'io-box'; box.id = 'offioBox';
+    const anchor = ioTab.querySelector('.io-box');
+    ioTab.insertBefore(box, anchor);
+    if (OFF) renderOfflineBox(box); else if (isListAdmin()) renderImportBox(box); else box.style.display = 'none';
+    const rin = document.createElement('input');
+    rin.type = 'file'; rin.id = 'restoreJsonFile'; rin.accept = '.json'; rin.style.display = 'none';
+    rin.addEventListener('change', () => { if (rin.files && rin.files[0]) handleJsonFile(rin.files[0]); rin.value = ''; });
+    document.body.appendChild(rin);
+    const rb = document.createElement('div'); rb.className = 'io-box';
+    rb.innerHTML = '<h3>🗂️ استيراد ملف JSON</h3><p class="hint">ملف نسخة الجهاز (device-data-*.json) للاستعادة الكاملة' + (OFF ? ' — يحافظ على الإدخالات غير المُصدَّرة' : '') + '، أو ملف إدخالات نسخة دون اتصال (sub-banks-offline-export-*.json)' + (OFF ? ' — يُستورد بالتطبيق المتصل' : ' — للمدير، مع معاينة قبل الإدخال') + '.</p><button type="button" id="btnRestoreJson" class="primary">📥 استيراد ملف JSON (تحديث كامل / إدخالات دون اتصال)</button>';
+    const backupBox = $('#btnBackupJson') ? $('#btnBackupJson').closest('.io-box') : null;
+    if (backupBox && backupBox.parentNode) backupBox.parentNode.insertBefore(rb, backupBox.nextSibling); else ioTab.appendChild(rb);
+    rb.querySelector('#btnRestoreJson').addEventListener('click', () => rin.click());
+    // re-render the box when auth state changes (admin login shows the import box)
+    window.addEventListener('fb-signed-in', () => { if (!OFF) { box.style.display = ''; renderImportBox(box); } });
+  }
+  if (OFF) {
+    // banner: what this copy is
+    const hdr = document.querySelector('header .sub') || document.querySelector('.sub');
+    if (hdr) hdr.textContent = '📴 نسخة إدخال بدون إنترنت: أدخل السجلات هنا ثم صدّرها من تبويب استيراد وتصدير، واستوردها في التطبيق المتصل.';
+    document.title = '📴 مصارف الدم الفرعية — نسخة دون اتصال';
+  }
+
+  // keep the offline/import box fresh whenever the IO tab opens
+  const _offSwitchTab = window.switchTab;
+  window.switchTab = function (name) {
+    _offSwitchTab(name);
+    if (name === 'io') {
+      const b = document.getElementById('offioBox');
+      if (b) { if (OFF) renderOfflineBox(b); else if (isListAdmin()) { b.style.display = ''; renderImportBox(b); } else b.style.display = 'none'; }
+    }
+  };
+})();
+
 </script>
 </body>
 </html>
