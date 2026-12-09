@@ -1011,7 +1011,7 @@ window.FB_CONFIG = { apiKey: 'AIzaSyC1UjKF-6j6zon3cGb917Os2mLBj_sv2VM', authDoma
 // Sub blood banks (المصارف الفرعية): local-first registers, synced to Firestore.
 // Records: [id, mod, cr, by, bank, ...fields]. See REGS below.
 const APP_VERSION = '1.0';
-const BUILD_ID='2026-12-09.0724';
+const BUILD_ID = '2026-12-09.0805';
 const PFX = 'subBanks.';
 window.ACCESS_REQUEST_URL = '';
 const $ = s => document.querySelector(s);
@@ -2515,6 +2515,7 @@ function renderAll() {
 function switchTab(name) {
   $$('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   $$('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+  try { localStorage.setItem(PFX + 'lastTab.v1', name); } catch (e) {}
   if (name === 'dashboard') renderDashboard();
   if (name === 'search') { try { gsRun(); } catch (e) {} }
   if (name === 'balance') renderBalance();
@@ -2626,7 +2627,7 @@ let deferT = null;
 function showUpdBanner(on) {
   let b = document.getElementById('updBanner');
   if (!on) { if (b) b.style.display = 'none'; return; }
-  if (!b) { b = document.createElement('div'); b.id = 'updBanner'; b.style.cssText = 'position:fixed;bottom:12px;right:12px;left:12px;z-index:9999;background:#0f766e;color:#fff;text-align:center;font-weight:800;padding:10px;border-radius:10px;font-size:14px'; b.textContent = '🔄 تحديث جديد جاهز، يُطبَّق تلقائياً بمجرد إنهاء الإدخال'; document.body.appendChild(b); }
+  if (!b) { b = document.createElement('div'); b.id = 'updBanner'; b.style.cssText = 'position:fixed;bottom:12px;right:12px;left:12px;z-index:9999;background:#0f766e;color:#fff;text-align:center;font-weight:800;padding:10px;border-radius:10px;font-size:14px'; b.textContent = '🔄 تحديث جديد جاهز — حدّث الصفحة بنفسك عندما تنهي الإدخال، تبويبك محفوظ'; document.body.appendChild(b); }
   b.style.display = '';
 }
 function deferVer() { showUpdBanner(true); clearTimeout(deferT); deferT = setTimeout(() => verCheck(true), 8000); }
@@ -2644,7 +2645,7 @@ async function verCheck(force) {
     const t = await fetchLatestPage(true);
     if (buildOf(t) !== b) { verFail = { b, at: Date.now() }; return; }
     await pageCachePut(t);
-    setTimeout(() => location.reload(), 300);
+    showUpdBanner(true);
   } catch (e) { verFail = { b, at: Date.now() }; }
 }
 let fgT = null;
@@ -2984,6 +2985,7 @@ renderListsUI();
 renderAll();
 refreshSyncUI();
 renderInstitution();
+try { const lt = localStorage.getItem(PFX + 'lastTab.v1'); if (lt && [...$$('.tab')].some(b => b.dataset.tab === lt) && document.getElementById('tab-' + lt)) switchTab(lt); } catch (e) {}
 ensureInstitutionSetup();
 setInterval(() => { try { const dlg = $('#institutionDialog'); if (syncSignedIn() && !institutionComplete() && instListsReady() && dlg && !dlg.open) { openInstitutionDialog(true); } } catch (e) {} }, 2500);
 setTimeout(() => { if (syncSignedIn() && navigator.onLine !== false) doSync(true).catch(() => {}); }, 1500);
